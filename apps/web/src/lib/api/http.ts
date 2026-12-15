@@ -1,10 +1,11 @@
-﻿import "server-only";
+import "server-only";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z, ZodError, type ZodTypeDef, type ZodType } from "zod";
 import { getApiUser } from "@/lib/auth/guards";
 import type { AppRole } from "@/lib/auth/rbac";
 import { rateLimit } from "@/lib/rate-limit";
+import { isAllowedOrigin } from "@/lib/origin";
 
 export class AppError extends Error {
   constructor(public status: number, message: string, public code = "error", public details?: unknown) {
@@ -30,6 +31,9 @@ export function route(minRole: AppRole, fn: (a: HandlerArgs) => Promise<unknown>
       const user = await getApiUser(minRole);
       if (!user) return json({ error: "Unauthorized" }, 401);
       const mutating = req.method !== "GET";
+      if (mutating && !isAllowedOrigin(req.headers.get("origin"), [req.headers.get("x-forwarded-host"), req.headers.get("host")], [process.env.AUTH_URL, process.env.APP_URL])) {
+        return json({ error: "Cross-origin request blocked" }, 403);
+      }
       // Each route family has its own bucket so heavy autosaving can never starve submit/start.
       const rl = await rateLimit(`api:${user.id}:${opts.bucket ?? (mutating ? "w" : "r")}`, opts.limit ?? (mutating ? 120 : 600), 60_000);
       if (!rl.ok) return json({ error: "Too many requests" }, 429, { "Retry-After": String(rl.retryAfterSec) });
@@ -59,10 +63,13 @@ function errorResponse(e: unknown) {
   return json({ error: "Internal server error" }, 500);
 }
 
+const MAX_JSON_BYTES = 1_000_000;
+
 export async function parseBody<T>(req: Request, schema: ZodType<T, ZodTypeDef, unknown>): Promise<T> {
-  const raw = await req.json().catch(() => {
-    throw badRequest("Body must be valid JSON");
-  });
+  const text = await req.text();
+  if (text.length > MAX_JSON_BYTES) throw new AppError(413, "Request body too large", "too_large");
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { throw badRequest("Body must be valid JSON"); }
   return schema.parse(raw);
 }
 

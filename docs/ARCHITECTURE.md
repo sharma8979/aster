@@ -80,7 +80,7 @@ TestMaster/
 | 5 | Upload → S3/R2 (or local disk in dev) → BullMQ → FastAPI extractor → admin review → import ([docs/EXTRACTION.md](EXTRACTION.md)) | **Done** |
 | 6 | Razorpay orders, verify, webhooks, entitlements, receipts, refunds ([docs/PAYMENTS.md](PAYMENTS.md)) | **Done** |
 | 7 | Analytics dashboards (Recharts) + rule-based recommendations: `/dashboard/analytics` (trend, subjects, weak/strong topics, next steps) and `/admin/analytics` (30-day activity, revenue, hardest questions) | **Done** |
-| 8 | Unit/integration/e2e tests, security pass | |
+| 8 | Security hardening (CSP/headers, origin checks, body caps), 75 unit tests, 5 HTTP smoke suites ([docs/SECURITY.md](SECURITY.md)) | **Done** |
 | 9 | Dockerfiles, GitHub Actions, deployment, monitoring | |
 
 ## 5. Run locally

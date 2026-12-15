@@ -21,7 +21,7 @@
     "@auth/prisma-adapter": "^2.11.3",
     "@aws-sdk/client-s3": "^3.1190.0",
     "@hookform/resolvers": "^7.0.20",
-    "@prisma/client": "^6.19.1",
+    "@prisma/client": "^6.19.3",
     "@radix-ui/react-slot": "^1.5.3",
     "bcryptjs": "^3.0.3",
     "bullmq": "^6.7.14",
