@@ -1,4 +1,5 @@
-﻿import { describe, expect, it } from "vitest";
+﻿import { describe, it } from "node:test";
+import { expect } from "./helpers/expect";
 import { hasMinRole, homeFor, requiredRoleForPath } from "@/lib/auth/rbac";
 import { registerSchema } from "@/lib/validation/auth";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
@@ -56,4 +57,5 @@ describe("formatPrice", () => {
     expect(formatPrice(49900)).toMatch(/499/);
   });
 });
+
 

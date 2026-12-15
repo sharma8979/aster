@@ -9,6 +9,7 @@ export function hasMinRole(role: AppRole | undefined | null, minimum: AppRole): 
 }
 
 export const isAdmin = (role?: AppRole | null) => hasMinRole(role, "ADMIN");
+export const isStaff = isAdmin;
 export const isSuperAdmin = (role?: AppRole | null) => hasMinRole(role, "SUPER_ADMIN");
 
 /** Where a freshly signed-in user should land. */
@@ -19,6 +20,7 @@ export function homeFor(role?: AppRole | null): string {
 /** Path-prefix access rules used by proxy.ts (optimistic) – real checks live in the data layer. */
 export function requiredRoleForPath(pathname: string): AppRole | null {
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return "ADMIN";
-  if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) return "STUDENT";
+  if (["/dashboard", "/attempt", "/tests"].some((p) => pathname === p || pathname.startsWith(p + "/"))) return "STUDENT";
   return null;
 }
+

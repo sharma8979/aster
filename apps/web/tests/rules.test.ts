@@ -1,4 +1,5 @@
-﻿import { describe, expect, it } from "vitest";
+﻿import { describe, it } from "node:test";
+import { expect } from "./helpers/expect";
 import { contentHash, questionShapeErrors } from "@/lib/question-rules";
 import { userChangeError } from "@/lib/auth/user-rules";
 import { slugify } from "@/lib/slug";
@@ -72,3 +73,4 @@ describe("validation", () => {
     expect(testStructure.safeParse({ sections: [], questions: [] }).success).toBe(false);
   });
 });
+

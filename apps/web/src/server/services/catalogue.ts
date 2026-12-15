@@ -1,6 +1,8 @@
-﻿import "server-only";
+import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { canStartTest } from "@/lib/access";
+import { isStaff, type AppRole } from "@/lib/auth/rbac";
 
 const seriesInclude = {
   examination: { select: { name: true, slug: true, category: { select: { name: true, slug: true } } } },
@@ -58,13 +60,22 @@ export async function listSeries(opts: { free?: boolean; q?: string; categorySlu
   return rows.map(summarize);
 }
 
-export async function getSeriesDetail(slug: string) {
+export async function getSeriesDetail(slug: string, viewer?: { id: string; role: AppRole }) {
   const row = await prisma.testSeries.findFirst({ where: { slug, ...published }, include: seriesInclude });
   if (!row) return null;
-  return { summary: summarize(row), tests: row.tests.map((t) => ({
-    id: t.id, title: t.title, durationMinutes: t.durationMinutes, questions: t._count.questions,
-    totalMarks: Number(t.totalMarks), isFreePreview: t.isFreePreview,
-  })) };
+  const now = new Date();
+  const owned = viewer
+    ? !!(await prisma.entitlement.findFirst({ where: { userId: viewer.id, seriesId: row.id, status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, select: { id: true } }))
+    : false;
+  const staff = isStaff(viewer?.role);
+  return {
+    summary: summarize(row), owned,
+    tests: row.tests.map((t) => ({
+      id: t.id, title: t.title, durationMinutes: t.durationMinutes, questions: t._count.questions,
+      totalMarks: Number(t.totalMarks), isFreePreview: t.isFreePreview,
+      accessible: canStartTest({ seriesIsFree: row.isFree, testIsFreePreview: t.isFreePreview, hasEntitlement: owned, isStaff: staff }),
+    })),
+  };
 }
 
 export async function listCategories() {

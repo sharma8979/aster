@@ -16,9 +16,11 @@ export async function generateMetadata({ params }: PageProps<"/series/[slug]">) 
 
 export default async function SeriesPage({ params }: PageProps<"/series/[slug]">) {
   const { slug } = await params;
-  const [detail, session] = await Promise.all([getSeriesDetail(slug), auth()]);
+  const session = await auth();
+  const detail = await getSeriesDetail(slug, session?.user ? { id: session.user.id, role: session.user.role } : undefined);
   if (!detail) notFound();
-  const { summary: s, tests } = detail;
+  const { summary: s, tests, owned } = detail;
+  const firstOpen = tests.find((t) => t.accessible);
 
   const facts = [
     { icon: FileText, label: "Tests", value: s.testCount },
@@ -50,7 +52,7 @@ export default async function SeriesPage({ params }: PageProps<"/series/[slug]">
           <h2 className="mt-10 font-semibold">Tests in this series</h2>
           <ul className="mt-3 space-y-2">
             {tests.map((t, i) => {
-              const open = s.isFree || t.isFreePreview;
+              const open = t.accessible;
               return (
                 <li key={t.id}>
                   <Card className="flex items-center justify-between gap-3 p-4">
@@ -58,11 +60,15 @@ export default async function SeriesPage({ params }: PageProps<"/series/[slug]">
                       <p className="font-medium">{i + 1}. {t.title.split("–").pop()?.trim()}</p>
                       <p className="text-xs text-muted">{t.questions} questions · {t.durationMinutes} min · {t.totalMarks} marks</p>
                     </div>
-                    {open ? (
-                      <Badge tone="success">{s.isFree ? "Free" : "Free preview"}</Badge>
-                    ) : (
-                      <Lock className="size-4 text-muted" aria-label="Locked" />
-                    )}
+                    <div className="flex items-center gap-2">
+                      {open && session?.user ? (
+                        <Button asChild size="sm"><Link href={`/tests/${t.id}/instructions`}>Start</Link></Button>
+                      ) : open ? (
+                        <Badge tone="success">{s.isFree ? "Free" : t.isFreePreview ? "Free preview" : "Unlocked"}</Badge>
+                      ) : (
+                        <Lock className="size-4 text-muted" aria-label="Locked" />
+                      )}
+                    </div>
                   </Card>
                 </li>
               );
@@ -82,9 +88,14 @@ export default async function SeriesPage({ params }: PageProps<"/series/[slug]">
               ))}
             </dl>
             {session?.user ? (
-              <Button className="mt-5 w-full" disabled title="Test attempts and checkout arrive in later phases">
-                {s.isFree ? "Start test (coming soon)" : "Buy now (coming soon)"}
-              </Button>
+              firstOpen && (s.isFree || owned) ? (
+                <Button asChild className="mt-5 w-full"><Link href={`/tests/${firstOpen.id}/instructions`}>{owned ? "Open your series" : "Start first test"}</Link></Button>
+              ) : (
+                <>
+                  {firstOpen && <Button asChild variant="secondary" className="mt-5 w-full"><Link href={`/tests/${firstOpen.id}/instructions`}>Try the free preview</Link></Button>}
+                  <Button className="mt-3 w-full" disabled title="Secure Razorpay checkout arrives in Phase 6">Buy now (coming soon)</Button>
+                </>
+              )
             ) : (
               <Button asChild className="mt-5 w-full">
                 <Link href={`/login?callbackUrl=/series/${s.slug}`}>{s.isFree ? "Sign in to start" : "Sign in to buy"}</Link>

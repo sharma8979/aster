@@ -24,13 +24,14 @@ type HandlerArgs = { req: Request; user: ApiUser; params: Record<string, string>
  * Wraps a route handler: authentication + minimum role, per-user rate limiting,
  * uniform error -> JSON mapping. Business logic stays in server/services.
  */
-export function route(minRole: AppRole, fn: (a: HandlerArgs) => Promise<unknown>, opts: { limit?: number } = {}) {
+export function route(minRole: AppRole, fn: (a: HandlerArgs) => Promise<unknown>, opts: { limit?: number; bucket?: string } = {}) {
   return async (req: Request, ctx: Ctx) => {
     try {
       const user = await getApiUser(minRole);
       if (!user) return json({ error: "Unauthorized" }, 401);
       const mutating = req.method !== "GET";
-      const rl = await rateLimit(`api:${user.id}:${mutating ? "w" : "r"}`, opts.limit ?? (mutating ? 120 : 600), 60_000);
+      // Each route family has its own bucket so heavy autosaving can never starve submit/start.
+      const rl = await rateLimit(`api:${user.id}:${opts.bucket ?? (mutating ? "w" : "r")}`, opts.limit ?? (mutating ? 120 : 600), 60_000);
       if (!rl.ok) return json({ error: "Too many requests" }, 429, { "Retry-After": String(rl.retryAfterSec) });
       const params = ctx?.params ? await ctx.params : {};
       const result = await fn({ req, user, params });
@@ -82,4 +83,5 @@ export function page<T>(items: T[], total: number, p: { page: number; pageSize: 
 export function clientIp(req: Request) {
   return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
 }
+
 
