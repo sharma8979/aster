@@ -7,7 +7,7 @@ import { rateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  if (!rateLimit(`register:${ip}`, 5, 60 * 60_000).ok) {
+  if (!(await rateLimit(`register:${ip}`, 5, 60 * 60_000)).ok) {
     return NextResponse.json({ error: "Too many attempts. Try again later." }, { status: 429 });
   }
 
@@ -31,3 +31,4 @@ export async function POST(req: Request) {
   }
   return NextResponse.json({ ok: true }, { status: 201 });
 }
+

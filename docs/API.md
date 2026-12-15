@@ -1,0 +1,24 @@
+﻿# Admin REST API (Phase 3)
+
+All routes live under `/api/admin`, require a signed-in session (cookie), and return JSON.
+`ADMIN` = admin or super admin. Writes are rate-limited (120/min/user, Redis-backed; 429 + `Retry-After`), reads 600/min.
+
+**Errors:** `{ "error": string, "code": "validation"|"not_found"|"conflict"|"forbidden"|"bad_request", "details"?: any }`
+with status 400 / 401 / 403 / 404 / 409 / 429 / 500. Success: 200 (201 for POST).
+**Lists** accept `page`, `pageSize` (≤100), `q` and return `{ items, page, pageSize, total, totalPages }`.
+Every mutation writes an `AuditLog` row in the same transaction.
+
+| Resource | Endpoints | Notes |
+|---|---|---|
+| Categories | `GET/POST /categories`, `GET/PATCH/DELETE /categories/:id` | DELETE archives if it has examinations, else hard-deletes (`{archived}`) |
+| Examinations | `GET/POST /examinations` (`?categoryId`), `GET/PATCH/DELETE /examinations/:id` | same archive rule |
+| Test series | `GET/POST /series` (`?examinationId&status`), `GET/PATCH/DELETE /series/:id` | free ⇒ price 0, paid ⇒ ≥ 100 paise; can't be created published; publishing needs ≥1 published test; DELETE archives if purchased/entitled/attempted |
+| Questions | `GET/POST /questions` (`?status&subject&topic&difficulty&q`), `GET/PATCH/DELETE /questions/:id` | exact-duplicate detection (409 `details.duplicateOf`, override with `allowDuplicate`); shape rules per type; scoring fields lock once answered in attempts; DELETE archives if used in a test |
+| Tests | `GET/POST /tests`, `GET/PATCH/DELETE /tests/:id` | `GET` includes correct answers (admin only) |
+| Test structure | `PUT /tests/:id/structure` | atomically replaces sections + ordered questions; only **approved** questions; recomputes `totalMarks`; blocked while published or once attempted |
+| Publish | `POST /tests/:id/publish`, `DELETE /tests/:id/publish` | publish validates readiness (409 with `details[]`); unpublishing a series' last live test drafts the series |
+| Users | `GET /users` (`?role&status&q`), `PATCH /users/:id`, `POST /users` | admins may only suspend/activate students; role changes, other staff and `POST` (create admin) are super-admin only; nobody can change their own role/status |
+
+Public registration is `POST /api/auth/register` (always creates a STUDENT).
+
+Regression suite: `powershell -File apps/web/scripts/smoke-api.ps1` (dev server + seeded DB; cleans up after itself).

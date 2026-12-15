@@ -16,7 +16,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const { email, password } = parsed.data;
 
         // Brute-force guard: 10 attempts / 15 min / email
-        if (!rateLimit(`login:${email}`, 10, 15 * 60_000).ok) return null;
+        if (!(await rateLimit(`login:${email}`, 10, 15 * 60_000)).ok) return null;
 
         const user = await prisma.user.findUnique({ where: { email } });
         if (!user?.passwordHash || user.status !== "ACTIVE") return null;
@@ -27,3 +27,4 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
 });
+

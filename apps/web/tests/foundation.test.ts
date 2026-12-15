@@ -43,11 +43,11 @@ describe("password", () => {
 });
 
 describe("rateLimit", () => {
-  it("blocks after the limit", () => {
+  it("blocks after the limit (memory fallback when Redis is unset)", async () => {
     const k = `t-${Math.random()}`;
-    expect(rateLimit(k, 2, 1000).ok).toBe(true);
-    expect(rateLimit(k, 2, 1000).ok).toBe(true);
-    expect(rateLimit(k, 2, 1000).ok).toBe(false);
+    expect((await rateLimit(k, 2, 1000)).ok).toBe(true);
+    expect((await rateLimit(k, 2, 1000)).ok).toBe(true);
+    expect((await rateLimit(k, 2, 1000)).ok).toBe(false);
   });
 });
 
@@ -56,3 +56,4 @@ describe("formatPrice", () => {
     expect(formatPrice(49900)).toMatch(/499/);
   });
 });
+

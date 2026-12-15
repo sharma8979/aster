@@ -1,28 +1,28 @@
-# TestMaster — Architecture, Data Model & Roadmap
+﻿# TestMaster â€” Architecture, Data Model & Roadmap
 
 ## 1. System architecture
 
 ```
-                    ┌────────────────────────── Vercel ──────────────────────────┐
- Browser ──HTTPS──▶ │ Next.js 16 (App Router)                                    │
- (student/admin)    │  • RSC pages + Route Handlers (REST under /api)            │
-                    │  • Auth.js (JWT sessions) + proxy.ts optimistic gate       │
-                    │  • server/services  ← business logic                       │
-                    └───────┬───────────────┬──────────────────┬─────────────────┘
-                            │ Prisma        │ BullMQ enqueue   │ S3 SDK (presigned)
-                    ┌───────▼──────┐  ┌─────▼──────┐     ┌─────▼──────────┐
-                    │ PostgreSQL   │  │ Redis      │     │ Cloudflare R2  │
-                    └───────▲──────┘  └─────┬──────┘     └─────▲──────────┘
-                            │               │ jobs             │ read original
-                    ┌───────┴───────────────▼──────┐   ┌───────┴──────────────┐
-                    │ Node worker (Railway/Render) │──▶│ FastAPI extractor    │
-                    │ BullMQ: extract, sweep-attempts│  │ PyMuPDF, pdfplumber, │
-                    └──────────────────────────────┘   │ PaddleOCR, pandas    │
-                                                       └──────────────────────┘
- Razorpay ──webhook──▶ /api/webhooks/razorpay (signature-verified, idempotent)
+                    â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Vercel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
+ Browser â”€â”€HTTPSâ”€â”€â–¶ â”‚ Next.js 16 (App Router)                                    â”‚
+ (student/admin)    â”‚  â€¢ RSC pages + Route Handlers (REST under /api)            â”‚
+                    â”‚  â€¢ Auth.js (JWT sessions) + proxy.ts optimistic gate       â”‚
+                    â”‚  â€¢ server/services  â† business logic                       â”‚
+                    â””â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+                            â”‚ Prisma        â”‚ BullMQ enqueue   â”‚ S3 SDK (presigned)
+                    â”Œâ”€â”€â”€â”€â”€â”€â”€â–¼â”€â”€â”€â”€â”€â”€â”  â”Œâ”€â”€â”€â”€â”€â–¼â”€â”€â”€â”€â”€â”€â”     â”Œâ”€â”€â”€â”€â”€â–¼â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
+                    â”‚ PostgreSQL   â”‚  â”‚ Redis      â”‚     â”‚ Cloudflare R2  â”‚
+                    â””â”€â”€â”€â”€â”€â”€â”€â–²â”€â”€â”€â”€â”€â”€â”˜  â””â”€â”€â”€â”€â”€â”¬â”€â”€â”€â”€â”€â”€â”˜     â””â”€â”€â”€â”€â”€â–²â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+                            â”‚               â”‚ jobs             â”‚ read original
+                    â”Œâ”€â”€â”€â”€â”€â”€â”€â”´â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â–¼â”€â”€â”€â”€â”€â”€â”   â”Œâ”€â”€â”€â”€â”€â”€â”€â”´â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
+                    â”‚ Node worker (Railway/Render) â”‚â”€â”€â–¶â”‚ FastAPI extractor    â”‚
+                    â”‚ BullMQ: extract, sweep-attemptsâ”‚  â”‚ PyMuPDF, pdfplumber, â”‚
+                    â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜   â”‚ PaddleOCR, pandas    â”‚
+                                                       â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
+ Razorpay â”€â”€webhookâ”€â”€â–¶ /api/webhooks/razorpay (signature-verified, idempotent)
 ```
 
-Layering rule (enforced by folder): **UI components → route handlers/server actions → `server/services` (business rules, transactions) → Prisma**. Handlers never contain business logic; services never import React.
+Layering rule (enforced by folder): **UI components â†’ route handlers/server actions â†’ `server/services` (business rules, transactions) â†’ Prisma**. Handlers never contain business logic; services never import React.
 
 ### Key decisions
 | Decision | Rationale |
@@ -35,17 +35,17 @@ Layering rule (enforced by folder): **UI components → route handlers/server ac
 | Server-authoritative timer | `TestAttempt.expiresAt` is set on the server at start; every autosave/submit is validated against it; a BullMQ sweeper auto-submits expired attempts. Client clock is display-only. |
 | No answers to client during exam | Exam API returns options without `isCorrect`; evaluation happens in a service from DB data; solutions endpoint requires a SUBMITTED attempt. |
 | Extracted questions land as `PENDING_REVIEW` | Only `APPROVED` questions can be attached to a test; publishing a test re-checks this. |
-| Payments | Unlock only from Razorpay **webhook** or server-verified signature → `Entitlement`. `WebhookEvent.id` PK makes processing idempotent. |
+| Payments | Unlock only from Razorpay **webhook** or server-verified signature â†’ `Entitlement`. `WebhookEvent.id` PK makes processing idempotent. |
 
 ## 2. Database design (`apps/web/prisma/schema.prisma`)
 
 Domains and the relationships that matter:
 
-- **Catalogue:** `ExamCategory 1─* Examination 1─* TestSeries 1─* Test 1─* TestSection`. Deletes are `Restrict` upward (can't delete a category that has exams) — archive instead; `Test`→children cascade.
-- **Question bank:** `Question 1─* QuestionOption`. `Test *─* Question` via `TestQuestion` (per-test `marks`/`negativeMarks` override, `sectionId`, unique `(testId, sortOrder)` and `(testId, questionId)`). `TestQuestion→Question` is `Restrict`: a question used by a test can't be hard-deleted. `contentHash` supports duplicate detection; `sourceDocumentId/sourceQuestionNo/sourcePage` preserve provenance.
-- **Document pipeline:** `Document 1─* DocumentProcessingJob`; job holds status, progress, intermediate `resultJson`, append-only `logs`. `Document 1─* Question` (SetNull on delete).
-- **Attempts:** `TestAttempt (user, test)` — many per pair, each independent. `AttemptResponse` unique `(attemptId, testQuestionId)` makes autosave an idempotent upsert. `TestResult 1─1 TestAttempt` is computed server-side and stored with a `breakdown` JSON for analytics. `TestAttempt.version` is for optimistic concurrency on submit; `@@index([status, expiresAt])` serves the auto-submit sweeper.
-- **Commerce:** `Purchase 1─* Payment`; `Entitlement` unique `(userId, seriesId)` is the *only* thing that grants premium access; `WebhookEvent` is the idempotency ledger.
+- **Catalogue:** `ExamCategory 1â”€* Examination 1â”€* TestSeries 1â”€* Test 1â”€* TestSection`. Deletes are `Restrict` upward (can't delete a category that has exams) â€” archive instead; `Test`â†’children cascade.
+- **Question bank:** `Question 1â”€* QuestionOption`. `Test *â”€* Question` via `TestQuestion` (per-test `marks`/`negativeMarks` override, `sectionId`, unique `(testId, sortOrder)` and `(testId, questionId)`). `TestQuestionâ†’Question` is `Restrict`: a question used by a test can't be hard-deleted. `contentHash` supports duplicate detection; `sourceDocumentId/sourceQuestionNo/sourcePage` preserve provenance.
+- **Document pipeline:** `Document 1â”€* DocumentProcessingJob`; job holds status, progress, intermediate `resultJson`, append-only `logs`. `Document 1â”€* Question` (SetNull on delete).
+- **Attempts:** `TestAttempt (user, test)` â€” many per pair, each independent. `AttemptResponse` unique `(attemptId, testQuestionId)` makes autosave an idempotent upsert. `TestResult 1â”€1 TestAttempt` is computed server-side and stored with a `breakdown` JSON for analytics. `TestAttempt.version` is for optimistic concurrency on submit; `@@index([status, expiresAt])` serves the auto-submit sweeper.
+- **Commerce:** `Purchase 1â”€* Payment`; `Entitlement` unique `(userId, seriesId)` is the *only* thing that grants premium access; `WebhookEvent` is the idempotency ledger.
 - **Platform:** `Notification`, `AuditLog` (actor SetNull so history survives user removal), `PlatformSetting`, `Subscription` (optional).
 - **Deviation:** the spec lists a `Role` model; roles are a Prisma **enum** (`STUDENT/ADMIN/SUPER_ADMIN`) because the set is fixed and hierarchical. Finer-grained permissions can be added as a table in Phase 3 if needed.
 
@@ -53,20 +53,20 @@ Domains and the relationships that matter:
 
 ```
 TestMaster/
-├─ docker-compose.yml          # postgres + redis for local dev
-├─ docs/ARCHITECTURE.md
-└─ apps/
-   ├─ web/                     # Next.js (this phase)
-   │  ├─ prisma/ schema.prisma, seed.ts
-   │  ├─ tests/                # vitest
-   │  └─ src/
-   │     ├─ app/               # routes: (marketing), (auth), dashboard, admin, api/*
-   │     ├─ components/ui|layout|marketing   # design system
-   │     ├─ lib/               # auth/, db/, validation/, utils, rate-limit
-   │     ├─ server/            # services/ (business logic), actions
-   │     ├─ auth.ts, auth.config.ts, proxy.ts
-   ├─ worker/                  # (Phase 5) BullMQ workers
-   └─ extractor/               # (Phase 5) FastAPI service
+â”œâ”€ docker-compose.yml          # postgres + redis for local dev
+â”œâ”€ docs/ARCHITECTURE.md
+â””â”€ apps/
+   â”œâ”€ web/                     # Next.js (this phase)
+   â”‚  â”œâ”€ prisma/ schema.prisma, seed.ts
+   â”‚  â”œâ”€ tests/                # vitest
+   â”‚  â””â”€ src/
+   â”‚     â”œâ”€ app/               # routes: (marketing), (auth), dashboard, admin, api/*
+   â”‚     â”œâ”€ components/ui|layout|marketing   # design system
+   â”‚     â”œâ”€ lib/               # auth/, db/, validation/, utils, rate-limit
+   â”‚     â”œâ”€ server/            # services/ (business logic), actions
+   â”‚     â”œâ”€ auth.ts, auth.config.ts, proxy.ts
+   â”œâ”€ worker/                  # (Phase 5) BullMQ workers
+   â””â”€ extractor/               # (Phase 5) FastAPI service
 ```
 
 ## 4. Roadmap
@@ -74,10 +74,10 @@ TestMaster/
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Setup, Prisma schema, Auth.js + RBAC, design tokens, UI primitives, docker-compose, seed | **Done** (see notes) |
-| 2 | Landing page sections, catalogue pages, student/admin shells with sidebar | Next |
-| 3 | REST APIs: catalogue, question bank, tests, users; Redis rate limiting; audit logging | |
+| 2 | Landing page sections, catalogue pages, student/admin shells with sidebar | **Done** |
+| 3 | REST APIs: catalogue, question bank, tests, users; Redis rate limiting; audit logging ([docs/API.md](API.md)) | **Done** (UI for these modules comes with the admin screens) |
 | 4 | Test engine: start/autosave/submit/sweeper/evaluation/results | |
-| 5 | Upload → R2 → BullMQ → FastAPI extraction → review UI → approve | |
+| 5 | Upload â†’ R2 â†’ BullMQ â†’ FastAPI extraction â†’ review UI â†’ approve | |
 | 6 | Razorpay orders, verify, webhooks, entitlements, receipts, refunds | |
 | 7 | Analytics dashboards (Recharts) + recommendations | |
 | 8 | Unit/integration/e2e tests, security pass | |
@@ -95,3 +95,4 @@ npm run db:seed
 npm run dev                                # http://localhost:3000
 npm test ; npm run typecheck ; npm run lint
 ```
+
