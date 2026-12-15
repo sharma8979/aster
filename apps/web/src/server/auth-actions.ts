@@ -19,3 +19,8 @@ export async function loginAction(input: unknown): Promise<{ error: string } | v
 export async function logoutAction() {
   await signOut({ redirectTo: "/" });
 }
+
+/** After a password change every session is void: send the user to sign in again. */
+export async function reauthAction() {
+  await signOut({ redirectTo: "/login" });
+}

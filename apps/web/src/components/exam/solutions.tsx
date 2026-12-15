@@ -26,7 +26,7 @@ export function Solutions({ items }: { items: Solution[] }) {
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter solutions">
         {FILTERS.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={f === k} onClick={() => setF(k)}
-            className={cn("rounded-full px-3 py-1 text-sm", f === k ? "bg-brand text-white" : "bg-slate-100 text-muted hover:bg-slate-200")}>{label} ({count(k)})</button>
+            className={cn("rounded-full px-3 py-1 text-sm", f === k ? "bg-brand text-white" : "bg-surface-2 text-muted hover:bg-border")}>{label} ({count(k)})</button>
         ))}
       </div>
       <ol className="mt-4 space-y-4">
@@ -62,7 +62,7 @@ export function Solutions({ items }: { items: Solution[] }) {
                   </li>
                 ))}
               </ul>
-              {s.explanation && (<div className="mt-4 rounded-lg bg-slate-50 p-3 text-sm"><p className="font-medium">Explanation</p><p className="mt-1 whitespace-pre-wrap text-muted"><MathText text={s.explanation} /></p></div>)}
+              {s.explanation && (<div className="mt-4 rounded-lg bg-surface-2 p-3 text-sm"><p className="font-medium">Explanation</p><p className="mt-1 whitespace-pre-wrap text-muted"><MathText text={s.explanation} /></p></div>)}
             </li>
           );
         })}

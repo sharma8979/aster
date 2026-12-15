@@ -30,7 +30,7 @@ export function CategoryDialog({ category }: { category?: CategoryRow }) {
   const [pending, start] = useTransition();
   const { register, handleSubmit, reset, formState: { errors } } = useForm<CatIn, unknown, CatOut>({
     resolver: zodResolver(categoryCreate),
-    defaultValues: category ? { name: category.name, description: category.description ?? "", sortOrder: category.sortOrder, status: category.status } : { name: "", description: "", sortOrder: 0, status: "DRAFT" },
+    defaultValues: category ? { name: category.name, description: category.description ?? "", sortOrder: category.sortOrder, status: category.status } : { name: "", description: "", sortOrder: 0, status: "PUBLISHED" },
   });
   const submit = handleSubmit((v) =>
     start(async () => {
@@ -66,7 +66,7 @@ export function ExaminationDialog({ categories, examination }: { categories: { i
   const [pending, start] = useTransition();
   const { register, handleSubmit, reset, formState: { errors } } = useForm<ExIn, unknown, ExOut>({
     resolver: zodResolver(examinationCreate),
-    defaultValues: examination ? { categoryId: examination.categoryId, name: examination.name, description: examination.description ?? "", status: examination.status } : { categoryId: categories[0]?.id ?? "", name: "", description: "", status: "DRAFT" },
+    defaultValues: examination ? { categoryId: examination.categoryId, name: examination.name, description: examination.description ?? "", status: examination.status } : { categoryId: categories[0]?.id ?? "", name: "", description: "", status: "PUBLISHED" },
   });
   const submit = handleSubmit((v) =>
     start(async () => {

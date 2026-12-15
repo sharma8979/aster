@@ -130,3 +130,123 @@ def test_rejects_unknown_and_corrupt_files():
     r = client.post("/extract", headers=H, files={"file": ("a.pdf", b"%PDF-1.4 garbage", "application/pdf")})
     assert r.status_code == 422
     assert client.post("/extract", headers=H, files={"file": ("e.csv", b"", "text/csv")}).status_code == 400
+
+
+# ───────── accuracy / efficiency regression tests ─────────
+def make_two_column_pdf(left: list[str], right: list[str]) -> bytes:
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    for x, col in ((50, left), (320, right)):
+        y = 780
+        for ln in col:
+            c.drawString(x, y, ln); y -= 16
+    c.save()
+    return buf.getvalue()
+
+
+def test_two_column_pdf_keeps_reading_order():
+    left = ["1. Largest planet?", "(A) Mars", "(B) Jupiter", "(C) Venus", "(D) Earth", "Ans: B",
+            "2. Capital of Italy?", "(A) Rome", "(B) Paris", "(C) Oslo", "(D) Bern", "Ans: A"]
+    right = ["3. 5 + 5 = ?", "(A) 9", "(B) 10", "(C) 11", "(D) 12", "Ans: B",
+             "4. Colour of the sky?", "(A) Red", "(B) Green", "(C) Blue", "(D) Black", "Ans: C"]
+    r = client.post("/extract", headers=H, files={"file": ("two.pdf", make_two_column_pdf(left, right), "application/pdf")})
+    assert r.status_code == 200, r.text
+    qs = r.json()["questions"]
+    assert [q["number"] for q in qs] == ["1", "2", "3", "4"]
+    assert [q["statement"] for q in qs] == ["Largest planet?", "Capital of Italy?", "5 + 5 = ?", "Colour of the sky?"]
+    assert all(q["issues"] == [] for q in qs)
+
+
+def test_running_headers_footers_and_page_numbers_are_removed():
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    n = 0
+    for page in range(1, 5):
+        c.drawString(50, 810, "Mock Test Series - Physics")
+        for _ in range(2):
+            n += 1
+            c.drawString(50, 700 - 100 * (_ + 1), f"{n}. Question number {n}?")
+            c.drawString(50, 684 - 100 * (_ + 1), "(A) one  (B) two  (C) three  (D) four")
+            c.drawString(50, 668 - 100 * (_ + 1), "Ans: B")
+        c.drawString(280, 30, f"Page {page} of 4")
+        c.showPage()
+    c.save()
+    r = client.post("/extract", headers=H, files={"file": ("p.pdf", buf.getvalue(), "application/pdf")})
+    qs = r.json()["questions"]
+    assert len(qs) == 8
+    blob = " ".join(o["text"] for q in qs for o in q["options"]) + " ".join(q["statement"] for q in qs)
+    assert "Mock Test" not in blob and "Page " not in blob
+    assert all(q["issues"] == [] for q in qs)
+
+
+def test_numeric_options_and_digit_answers():
+    text = "1. Pick the prime\n(1) 4 (2) 6 (3) 7 (4) 8\nAns: 3\n2. Sum of angles in a triangle\n(1) 90 (2) 180 (3) 270 (4) 360\nCorrect answer: (2)"
+    qs, _ = parse_text([(1, text)])
+    assert [o["isCorrect"] for o in qs[0]["options"]] == [False, False, True, False]
+    assert [o["isCorrect"] for o in qs[1]["options"]] == [False, True, False, False]
+
+
+def test_digit_answer_with_letter_options_is_flagged_not_guessed():
+    qs, _ = parse_text([(1, "1. Pick\n(A) x (B) y (C) z\nAns: 2")])
+    assert "Correct answer not found" in qs[0]["issues"]
+
+
+def test_answer_phrasings_and_lowercase_options():
+    text = "1. First\na) x b) y c) z\nCorrect answer: (b)\n2. Second\n(A) p (B) q\nAnswer is A\n3. Third\n(A) p (B) q (C) r\nAns: A and C"
+    qs, _ = parse_text([(1, text)])
+    assert [o["isCorrect"] for o in qs[0]["options"]] == [False, True, False]
+    assert qs[1]["options"][0]["isCorrect"]
+    assert qs[2]["type"] == "MULTI_MCQ" and [o["label"] for o in qs[2]["options"] if o["isCorrect"]] == ["A", "C"]
+
+
+def test_lost_question_number_does_not_merge_the_rest():
+    text = "1. One\n(A) a (B) b\nAns: A\n3. Three\n(A) a (B) b\nAns: B\n4. Four\n(A) a (B) b\nAns: A"
+    qs, w = parse_text([(1, text)])
+    assert [q["number"] for q in qs] == ["1", "3", "4"]
+    assert any("gaps" in x for x in w)
+
+
+def test_paper_not_starting_at_one_and_section_restart_with_positional_key():
+    text = "\n".join([
+        "Section A", "1. A1", "(A) a (B) b", "2. A2", "(A) a (B) b",
+        "Section B", "1. B1", "(A) a (B) b", "2. B2", "(A) a (B) b",
+        "Answer Key", "1 A", "2 B", "1 B", "2 A"])
+    qs, _ = parse_text([(1, text)])
+    assert [q["statement"] for q in qs] == ["A1", "A2", "B1", "B2"]
+    assert [[o["isCorrect"] for o in q["options"]] for q in qs] == [[True, False], [False, True], [False, True], [True, False]]
+    late, _ = parse_text([(1, "21. Starts late\n(A) a (B) b\nAns: B")])
+    assert late[0]["number"] == "21" and late[0]["options"][1]["isCorrect"]
+
+
+def test_docx_tables_and_auto_numbered_lists():
+    import docx
+
+    d = docx.Document()
+    d.add_paragraph("What is 2 + 2?", style="List Number")
+    d.add_paragraph("(A) 3  (B) 4  (C) 5  (D) 6")
+    d.add_paragraph("Ans: B")
+    d.add_paragraph("Largest ocean?", style="List Number")
+    d.add_paragraph("(A) Atlantic (B) Pacific (C) Indian (D) Arctic")
+    d.add_paragraph("Ans: B")
+    t = d.add_table(rows=1, cols=3)
+    t.rows[0].cells[0].text = "3. Capital of France?"
+    t.rows[0].cells[1].text = "(A) Rome (B) Paris (C) Madrid (D) Berlin"
+    t.rows[0].cells[2].text = "Ans: B"
+    buf = io.BytesIO(); d.save(buf)
+    r = client.post("/extract", headers=H, files={"file": ("q.docx", buf.getvalue(), "application/octet-stream")})
+    assert r.status_code == 200, r.text
+    qs = r.json()["questions"]
+    assert [q["statement"] for q in qs] == ["What is 2 + 2?", "Largest ocean?", "Capital of France?"]
+    assert all(q["options"][1]["isCorrect"] for q in qs)
+
+
+def test_large_pdf_is_read_quickly():
+    lines = []
+    for i in range(1, 301):
+        lines += [f"{i}. Question text number {i}?", "(A) one  (B) two  (C) three  (D) four", "Ans: C"]
+    pdf = make_pdf(lines)
+    r = client.post("/extract", headers=H, files={"file": ("big.pdf", pdf, "application/pdf")})
+    body = r.json()
+    assert len(body["questions"]) == 300 and body["totalPages"] >= 15
+    assert body["elapsedMs"] < 15000
+    assert all(q["options"][2]["isCorrect"] for q in body["questions"])

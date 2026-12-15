@@ -7,6 +7,7 @@ declare module "next-auth" {
   }
   interface User {
     role: AppRole;
+    sessionVersion?: number;
   }
 }
 

@@ -26,7 +26,7 @@ export function Modal({
         <div className="max-h-[85vh] overflow-y-auto p-6">
           <div className="mb-4 flex items-start justify-between gap-4">
             <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-            <button onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-muted hover:bg-slate-100"><X className="size-4" /></button>
+            <button onClick={onClose} aria-label="Close" className="rounded-lg p-1 text-muted hover:bg-surface-2"><X className="size-4" /></button>
           </div>
           {children}
         </div>

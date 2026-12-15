@@ -16,7 +16,7 @@ export async function SiteHeader({ dark = false }: { dark?: boolean }) {
         </Link>
         <nav className="hidden items-center gap-6 text-sm sm:flex">
           <Link href="/exams" className="opacity-80 hover:opacity-100">Exams</Link>
-          <Link href="/#pricing" className="opacity-80 hover:opacity-100">Pricing</Link>
+          <Link href="/pricing" className="opacity-80 hover:opacity-100">Pricing</Link>
           <Link href="/#faq" className="opacity-80 hover:opacity-100">FAQ</Link>
         </nav>
         <div className="flex items-center gap-2">

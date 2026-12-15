@@ -8,6 +8,7 @@ import { Counter } from "@/components/marketing/counter";
 import { requireRole } from "@/lib/auth/guards";
 import { getStudentOverview } from "@/server/services/overview";
 import { listAttempts } from "@/server/services/attempts";
+import { getMyPass } from "@/server/services/passes";
 
 export const metadata = { title: "Dashboard" };
 
@@ -16,7 +17,7 @@ const pct = (v: number | null) => (v == null ? "—" : `${v.toFixed(1)}%`);
 export default async function StudentDashboard() {
   const user = await requireRole("STUDENT");
   if (user.role !== "STUDENT") redirect("/admin"); // login lands everyone on /dashboard
-  const [o, recent] = await Promise.all([getStudentOverview(user.id), listAttempts(user, 10)]);
+  const [o, recent, pass] = await Promise.all([getStudentOverview(user.id), listAttempts(user, 10), getMyPass(user.id)]);
   const cards = [
     { label: "Tests attempted", node: <Counter value={o.attempts} /> },
     { label: "Average score", node: pct(o.avgScore) },
@@ -27,7 +28,20 @@ export default async function StudentDashboard() {
     <main className="mx-auto max-w-5xl p-6 lg:p-10">
       <h1 className="text-2xl font-semibold tracking-tight">Hi, {user.name?.split(" ")[0] ?? "there"} 👋</h1>
       <p className="mt-1 text-muted">Here is how your preparation is going.</p>
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Card className={`mt-6 flex flex-wrap items-center justify-between gap-3 p-4 ${pass ? "border-success/40 bg-success/5" : ""}`}>
+        {pass ? (
+          <>
+            <p className="text-sm"><strong>All-Access Pass active</strong> — {pass.plan}. Every test series is unlocked{pass.endsAt ? ` until ${pass.endsAt.toLocaleDateString("en-IN", { dateStyle: "long" })}` : " (lifetime)"}.</p>
+            <Button asChild size="sm" variant="secondary"><Link href="/exams">Browse exams</Link></Button>
+          </>
+        ) : (
+          <>
+            <p className="text-sm"><strong>Unlock every exam with one pass.</strong> <span className="text-muted">All current and future test series, one price.</span></p>
+            <Button asChild size="sm"><Link href="/pricing">See pass pricing</Link></Button>
+          </>
+        )}
+      </Card>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => (
           <Card key={c.label} className="p-5"><p className="text-sm text-muted">{c.label}</p><p className="mt-1 text-3xl font-semibold tracking-tight">{c.node}</p></Card>
         ))}

@@ -1,7 +1,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
-import { z, ZodError, type ZodTypeDef, type ZodType } from "zod";
+import { z, ZodError, type ZodType } from "zod";
 import { getApiUser } from "@/lib/auth/guards";
 import type { AppRole } from "@/lib/auth/rbac";
 import { rateLimit } from "@/lib/rate-limit";
@@ -47,6 +47,22 @@ export function route(minRole: AppRole, fn: (a: HandlerArgs) => Promise<unknown>
   };
 }
 
+/** Public (signed-out) endpoint: same-origin check, per-IP rate limit, uniform error mapping. */
+export function publicRoute(fn: (req: Request) => Promise<unknown>, opts: { bucket: string; limit: number; windowMs?: number }) {
+  return async (req: Request) => {
+    try {
+      if (!isAllowedOrigin(req.headers.get("origin"), [req.headers.get("x-forwarded-host"), req.headers.get("host")], [process.env.AUTH_URL, process.env.APP_URL])) {
+        return json({ error: "Cross-origin request blocked" }, 403);
+      }
+      const rl = await rateLimit(`pub:${opts.bucket}:${clientIp(req) ?? "unknown"}`, opts.limit, opts.windowMs ?? 60_000);
+      if (!rl.ok) return json({ error: "Too many requests. Try again later." }, 429, { "Retry-After": String(rl.retryAfterSec) });
+      return json((await fn(req)) ?? { ok: true });
+    } catch (e) {
+      return errorResponse(e);
+    }
+  };
+}
+
 function json(body: unknown, status = 200, headers?: Record<string, string>) {
   return NextResponse.json(body, { status, headers });
 }
@@ -65,7 +81,7 @@ function errorResponse(e: unknown) {
 
 const MAX_JSON_BYTES = 1_000_000;
 
-export async function parseBody<T>(req: Request, schema: ZodType<T, ZodTypeDef, unknown>): Promise<T> {
+export async function parseBody<T>(req: Request, schema: ZodType<T, unknown>): Promise<T> {
   const text = await req.text();
   if (text.length > MAX_JSON_BYTES) throw new AppError(413, "Request body too large", "too_large");
   let raw: unknown;
@@ -79,7 +95,7 @@ export const paginationSchema = z.object({
   q: z.string().trim().max(100).optional(),
 });
 
-export function parseQuery<T>(req: Request, schema: ZodType<T, ZodTypeDef, unknown>): T {
+export function parseQuery<T>(req: Request, schema: ZodType<T, unknown>): T {
   return schema.parse(Object.fromEntries(new URL(req.url).searchParams));
 }
 

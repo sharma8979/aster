@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Library } from "lucide-react";
-import { SiteHeader } from "@/components/layout/site-header";
+import { CatalogueFrame } from "@/components/layout/catalogue-frame";
 import { SeriesCard } from "@/components/marketing/series-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getCategory, listSeries } from "@/server/services/catalogue";
@@ -17,8 +17,7 @@ export default async function CategoryPage({ params }: PageProps<"/exams/[catego
   const series = await listSeries({ categorySlug: cat.slug });
 
   return (
-    <>
-      <SiteHeader />
+    <CatalogueFrame>
       <main className="mx-auto max-w-6xl px-6 py-10">
         <h1 className="text-3xl font-semibold tracking-tight">{cat.name}</h1>
         {cat.description && <p className="mt-2 max-w-2xl text-muted">{cat.description}</p>}
@@ -30,6 +29,6 @@ export default async function CategoryPage({ params }: PageProps<"/exams/[catego
           )}
         </div>
       </main>
-    </>
+    </CatalogueFrame>
   );
 }

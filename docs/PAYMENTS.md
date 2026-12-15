@@ -48,7 +48,22 @@ Verify and webhook may arrive in any order or at the same time; the payment row 
 ## Testing without Razorpay
 
 `apps/web/scripts/smoke-pay.mjs` starts a local stand-in for the Razorpay REST API on `:4010` and drives the real routes
-(orders, signatures, webhooks incl. replays and races, refunds, pages) - 63 checks. Start the dev server with
+(orders, signatures, webhooks incl. replays and races, refunds, pages) - 66 checks. Start the dev server with
 `RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET / RAZORPAY_WEBHOOK_SECRET` set and `RAZORPAY_API_BASE=http://localhost:4010`
 (see the header of the script). `RAZORPAY_API_BASE` is only a test/proxy seam; production uses the default.
 This proves our logic, not Razorpay's behaviour: do the real test-mode payment from the checklist before launch.
+## All-Access Pass
+
+One purchase that unlocks **every published test series**, including series added later. Admins manage passes at
+`/admin/plans` (name, price, duration or lifetime, bullet points, status); students buy at `/pricing`.
+
+- **Model:** `AccessPlan` (the product) and `Subscription` (what a student holds). A `Purchase` targets either a series or a plan
+  (database CHECK: exactly one). Payment, receipt, webhook and refund code is shared with series purchases.
+- **Access:** `canStartTest` also accepts `hasPass`, computed live: an ACTIVE subscription that has started and not ended
+  (`endsAt` null = lifetime). Nothing is copied per series, so new series are covered automatically and expiry needs no job.
+- **Renewal:** allowed in the last 14 days of a pass; the new one starts when the current ends (no lost days). A lifetime holder
+  cannot buy again. Buying an individual series while a pass is active is refused (409).
+- **Refund:** a full refund of a pass payment revokes that subscription. (Refunding the earlier of two stacked passes leaves a gap
+  before the renewal starts - rare, and acceptable for now.)
+- **Price changes** apply to new purchases only. A sold plan is archived, never deleted.
+- **Tests:** `tests/passes.test.ts` (rules) and `scripts/smoke-pass.mjs` (54 end-to-end checks, same server env as smoke-pay).

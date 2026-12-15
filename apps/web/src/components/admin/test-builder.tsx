@@ -23,7 +23,9 @@ export type BuilderTest = {
   durationMinutes: number; defaultMarks: number; defaultNegative: number; shuffleQuestions: boolean; shuffleOptions: boolean; isFreePreview: boolean;
   attempts: number; sections: { name: string; durationMinutes: number | null }[]; items: BuilderItem[];
 };
-type SearchHit = { id: string; statement: string; subject: string | null; topic: string | null; marks: string; negativeMarks: string; options: { label: string; text: string; isCorrect: boolean }[] };
+type SearchHit = { id: string; statement: string; subject: string | null; topic: string | null; difficulty?: "EASY" | "MEDIUM" | "HARD"; marks: string; negativeMarks: string; options: { label: string; text: string; isCorrect: boolean }[] };
+type QPage = { items: SearchHit[]; total: number; page: number; totalPages: number };
+const shuffle = <T,>(a: T[]) => { const x = [...a]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
 
 export function TestBuilder({ test }: { test: BuilderTest }) {
   const router = useRouter();
@@ -36,14 +38,18 @@ export function TestBuilder({ test }: { test: BuilderTest }) {
     title: test.title, instructions: test.instructions ?? "", durationMinutes: test.durationMinutes, defaultMarks: test.defaultMarks,
     defaultNegative: test.defaultNegative, shuffleQuestions: test.shuffleQuestions, shuffleOptions: test.shuffleOptions, isFreePreview: test.isFreePreview,
   });
+  const [savedSettings, setSavedSettings] = useState(s);
+  const settingsDirty = JSON.stringify(s) !== JSON.stringify(savedSettings);
+  const settingsProblem = s.title.trim().length < 3 ? "Title needs at least 3 characters" : !(s.durationMinutes >= 1) ? "Duration must be at least 1 minute" : !(s.defaultMarks > 0) ? "Default marks must be above 0" : s.defaultNegative < 0 || s.defaultNegative > s.defaultMarks ? "Default negative marks must be between 0 and the default marks" : "";
   const saveSettings = () =>
     start(async () => {
+      if (settingsProblem) return void toast.error(settingsProblem);
       try {
         const body = test.attempts > 0
           ? { title: s.title, instructions: s.instructions || null, shuffleQuestions: s.shuffleQuestions, shuffleOptions: s.shuffleOptions, isFreePreview: s.isFreePreview }
           : { ...s, instructions: s.instructions || null };
         await api("PATCH", `/api/admin/tests/${test.id}`, body);
-        toast.success("Settings saved"); router.refresh();
+        setSavedSettings(s); toast.success("Settings saved"); router.refresh();
       } catch (e) { toast.error(describeError(e)); }
     });
 
@@ -54,6 +60,14 @@ export function TestBuilder({ test }: { test: BuilderTest }) {
   const [saved, setSaved] = useState(() => snapshot());
   const dirty = snapshot() !== saved;
   const total = useMemo(() => items.reduce((n, i) => n + i.marks, 0), [items]);
+  const badMarks = items.filter((i) => !(i.marks > 0) || i.negativeMarks < 0 || i.negativeMarks > i.marks);
+  const emptySections = sections.map((x, k) => ({ x, k })).filter(({ k }) => !items.some((i) => i.sectionIndex === k));
+  useEffect(() => {
+    if (!dirty && !settingsDirty) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty, settingsDirty]);
 
   const move = (i: number, d: -1 | 1) => setItems((cur) => { const j = i + d; if (j < 0 || j >= cur.length) return cur; const n = [...cur]; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const patchItem = (i: number, p: Partial<BuilderItem>) => setItems((cur) => cur.map((x, k) => (k === i ? { ...x, ...p } : x)));
@@ -66,6 +80,7 @@ export function TestBuilder({ test }: { test: BuilderTest }) {
   const saveStructure = () =>
     start(async () => {
       if (items.length === 0) return void toast.error("Add at least one question first");
+      if (badMarks.length) return void toast.error(`Fix the marks on ${badMarks.length} question(s): negative marks cannot exceed marks`);
       try {
         await api("PUT", `/api/admin/tests/${test.id}/structure`, {
           sections: sections.map((x) => ({ name: x.name.trim() || "Section", durationMinutes: x.durationMinutes ?? null })),
@@ -77,26 +92,68 @@ export function TestBuilder({ test }: { test: BuilderTest }) {
 
   // ── question search
   const [q, setQ] = useState("");
+  const [subject, setSubject] = useState("");
+  const [difficulty, setDifficulty] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [hitInfo, setHitInfo] = useState({ total: 0, page: 1, totalPages: 1 });
   const [searching, setSearching] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [targetSection, setTargetSection] = useState(0);
+  const qs = (page: number, size = 20) =>
+    `/api/admin/questions?status=APPROVED&pageSize=${size}&page=${page}${q ? `&q=${encodeURIComponent(q)}` : ""}${subject.trim() ? `&subject=${encodeURIComponent(subject.trim())}` : ""}${difficulty ? `&difficulty=${difficulty}` : ""}`;
   useEffect(() => {
     if (locked) return;
+    let stale = false;
     const t = setTimeout(async () => {
       setSearching(true);
       try {
-        const r = await api<{ items: SearchHit[] }>("GET", `/api/admin/questions?status=APPROVED&pageSize=10${q ? `&q=${encodeURIComponent(q)}` : ""}`);
-        setHits(r.items);
-      } catch { setHits([]); } finally { setSearching(false); }
+        const r = await api<QPage>("GET", qs(1));
+        if (!stale) { setHits(r.items); setHitInfo({ total: r.total, page: r.page, totalPages: r.totalPages }); }
+      } catch { if (!stale) { setHits([]); setHitInfo({ total: 0, page: 1, totalPages: 1 }); } } finally { if (!stale) setSearching(false); }
     }, 300);
-    return () => clearTimeout(t);
-  }, [q, locked]);
+    return () => { stale = true; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, subject, difficulty, locked, refreshTick]);
+  const loadMore = async () => {
+    setSearching(true);
+    try {
+      const r = await api<QPage>("GET", qs(hitInfo.page + 1));
+      setHits((cur) => [...cur, ...r.items.filter((x) => !cur.some((c) => c.id === x.id))]);
+      setHitInfo({ total: r.total, page: r.page, totalPages: r.totalPages });
+    } catch (e) { toast.error(describeError(e)); } finally { setSearching(false); }
+  };
   const inTest = new Set(items.map((i) => i.questionId));
-  const add = (h: SearchHit) =>
-    setItems((cur) => [...cur, {
-      questionId: h.id, sectionIndex: Math.min(targetSection, sections.length - 1), marks: s.defaultMarks, negativeMarks: s.defaultNegative,
-      statement: h.statement, subject: h.subject, topic: h.topic, options: h.options.map((o) => ({ label: o.label, text: o.text, isCorrect: o.isCorrect })),
-    }]);
+  const toItem = (h: SearchHit): BuilderItem => ({
+    questionId: h.id, sectionIndex: Math.min(targetSection, sections.length - 1), marks: s.defaultMarks, negativeMarks: s.defaultNegative,
+    statement: h.statement, subject: h.subject, topic: h.topic, options: h.options.map((o) => ({ label: o.label, text: o.text, isCorrect: o.isCorrect })),
+  });
+  const add = (h: SearchHit) => setItems((cur) => (cur.some((c) => c.questionId === h.id) ? cur : [...cur, toItem(h)]));
+  const addAllShown = () => {
+    const fresh = hits.filter((h) => !inTest.has(h.id));
+    if (!fresh.length) return void toast.info("Everything shown is already in the test");
+    setItems((cur) => [...cur, ...fresh.map(toItem)]);
+    toast.success(`Added ${fresh.length} question${fresh.length > 1 ? "s" : ""}`);
+  };
+
+  // ── auto-fill: pick random approved questions that match the filters
+  const [autoCount, setAutoCount] = useState(10);
+  const [autoBusy, setAutoBusy] = useState(false);
+  const autoFill = async () => {
+    setAutoBusy(true);
+    try {
+      const first = await api<QPage>("GET", qs(1, 100));
+      let pool = first.items;
+      if (first.totalPages > 1) {
+        const rest = shuffle(Array.from({ length: first.totalPages - 1 }, (_, i) => i + 2)).slice(0, 4);
+        const more = await Promise.all(rest.map((p) => api<QPage>("GET", qs(p, 100))));
+        pool = pool.concat(more.flatMap((m) => m.items));
+      }
+      const fresh = shuffle(pool.filter((h) => !inTest.has(h.id))).slice(0, Math.max(1, autoCount));
+      if (!fresh.length) return void toast.error("No unused approved questions match these filters");
+      setItems((cur) => [...cur, ...fresh.map(toItem)]);
+      toast.success(fresh.length < autoCount ? `Added ${fresh.length} (only that many matched)` : `Added ${fresh.length} random questions`);
+    } catch (e) { toast.error(describeError(e)); } finally { setAutoBusy(false); }
+  };
 
   const [preview, setPreview] = useState(false);
   const [showAnswers, setShowAnswers] = useState(false);
@@ -120,7 +177,8 @@ export function TestBuilder({ test }: { test: BuilderTest }) {
           <label className="flex items-center gap-2"><Checkbox checked={s.shuffleQuestions} onChange={(e) => setS({ ...s, shuffleQuestions: e.target.checked })} />Randomize question order</label>
           <label className="flex items-center gap-2"><Checkbox checked={s.shuffleOptions} onChange={(e) => setS({ ...s, shuffleOptions: e.target.checked })} />Randomize options</label>
           <label className="flex items-center gap-2"><Checkbox checked={s.isFreePreview} onChange={(e) => setS({ ...s, isFreePreview: e.target.checked })} />Free preview in a paid series</label>
-          <Button className="ml-auto" onClick={saveSettings} disabled={pending}><Save />Save settings</Button>
+          <span className="ml-auto text-xs text-warning">{settingsProblem || (settingsDirty ? "Unsaved settings" : "")}</span>
+          <Button onClick={saveSettings} disabled={pending || !settingsDirty || !!settingsProblem}><Save />Save settings</Button>
         </div>
       </Card>
 
@@ -143,6 +201,9 @@ export function TestBuilder({ test }: { test: BuilderTest }) {
             </div>
           ))}
         </div>
+        {!locked && emptySections.length > 0 && items.length > 0 && (
+          <p className="mt-3 text-xs text-warning">Empty section{emptySections.length > 1 ? "s" : ""}: {emptySections.map(({ x, k }) => x.name || `Section ${k + 1}`).join(", ")}. Add questions to {emptySections.length > 1 ? "them" : "it"} or remove {emptySections.length > 1 ? "them" : "it"}; students would otherwise see an empty section.</p>
+        )}
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -167,53 +228,88 @@ export function TestBuilder({ test }: { test: BuilderTest }) {
                   <Select aria-label="Section" className="h-8 w-40 text-xs" value={it.sectionIndex} disabled={locked} onChange={(e) => patchItem(i, { sectionIndex: Number(e.target.value) })}>
                     {sections.map((sec, k) => <option key={k} value={k}>{sec.name || `Section ${k + 1}`}</option>)}
                   </Select>
-                  <label className="flex items-center gap-1">+<Input aria-label="Marks" type="number" step="0.25" min={0.25} className="h-8 w-20 text-xs" value={it.marks} disabled={locked} onChange={(e) => patchItem(i, { marks: Number(e.target.value) })} /></label>
-                  <label className="flex items-center gap-1">−<Input aria-label="Negative marks" type="number" step="0.25" min={0} className="h-8 w-20 text-xs" value={it.negativeMarks} disabled={locked} onChange={(e) => patchItem(i, { negativeMarks: Number(e.target.value) })} /></label>
+                  <label className="flex items-center gap-1">+<Input aria-label="Marks" type="number" step="0.25" min={0.25} className="h-8 w-20 text-xs" aria-invalid={!(it.marks > 0)} value={it.marks} disabled={locked} onChange={(e) => patchItem(i, { marks: Number(e.target.value) })} /></label>
+                  <label className="flex items-center gap-1">−<Input aria-label="Negative marks" type="number" step="0.25" min={0} className="h-8 w-20 text-xs" aria-invalid={it.negativeMarks < 0 || it.negativeMarks > it.marks} value={it.negativeMarks} disabled={locked} onChange={(e) => patchItem(i, { negativeMarks: Number(e.target.value) })} /></label>
+                  {(it.negativeMarks > it.marks || !(it.marks > 0)) && <span className="text-danger">Negative marks cannot exceed marks</span>}
                 </div>
               </li>
             ))}
-            {items.length === 0 && <li className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted">No questions yet. Search the bank on the right and add some.</li>}
+            {items.length === 0 && <li className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted">No questions yet. Search the bank, use “Auto-fill”, or create new questions.</li>}
           </ol>
           {!locked && (
             <div className="mt-4 flex items-center justify-between gap-3">
               <span className="text-xs text-warning">{dirty ? "Unsaved changes" : ""}</span>
-              <Button onClick={saveStructure} disabled={pending || !dirty}><Save />Save questions</Button>
+              <Button onClick={saveStructure} disabled={pending || !dirty || badMarks.length > 0}><Save />Save questions</Button>
             </div>
           )}
         </Card>
 
         <Card className="p-5">
-          <h2 className="font-semibold">Add from question bank</h2>
-          <p className="text-xs text-muted">Only approved questions appear here.</p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div><h2 className="font-semibold">Add from question bank</h2><p className="text-xs text-muted">Only approved questions appear here · {hitInfo.total} match</p></div>
+            <div className="flex gap-1.5">
+              <Button asChild variant="secondary" size="sm"><a href="/admin/questions" target="_blank" rel="noreferrer"><Plus />New question</a></Button>
+              <Button variant="ghost" size="sm" disabled={locked || searching} onClick={() => setRefreshTick((n) => n + 1)}>Refresh</Button>
+            </div>
+          </div>
           <div className="relative mt-3">
             <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted" />
             <Input className="pl-9" placeholder="Search questions…" value={q} disabled={locked} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <div className="mt-2 flex items-center gap-2 text-xs"><span className="text-muted">Add to:</span>
-            <Select aria-label="Target section" className="h-8 w-44 text-xs" value={targetSection} disabled={locked} onChange={(e) => setTargetSection(Number(e.target.value))}>
-              {sections.map((sec, k) => <option key={k} value={k}>{sec.name || `Section ${k + 1}`}</option>)}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Input aria-label="Filter by subject" className="h-8 w-36 text-xs" placeholder="Subject" value={subject} disabled={locked} onChange={(e) => setSubject(e.target.value)} />
+            <Select aria-label="Filter by difficulty" className="h-8 w-36 text-xs" value={difficulty} disabled={locked} onChange={(e) => setDifficulty(e.target.value)}>
+              <option value="">Any difficulty</option><option value="EASY">Easy</option><option value="MEDIUM">Medium</option><option value="HARD">Hard</option>
             </Select>
+            <Select aria-label="Target section" className="h-8 w-44 text-xs" value={targetSection} disabled={locked} onChange={(e) => setTargetSection(Number(e.target.value))}>
+              {sections.map((sec, k) => <option key={k} value={k}>Add to: {sec.name || `Section ${k + 1}`}</option>)}
+            </Select>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-surface-2 p-2.5 text-xs">
+            <span className="font-medium">Auto-fill</span>
+            <Input aria-label="How many random questions" type="number" min={1} max={100} className="h-8 w-20 text-xs" value={autoCount} disabled={locked} onChange={(e) => setAutoCount(Number(e.target.value))} />
+            <span className="text-muted">random questions matching the filters above</span>
+            <Button size="sm" className="ml-auto" disabled={locked || autoBusy} onClick={autoFill}>{autoBusy ? "Picking…" : "Auto-fill"}</Button>
           </div>
           <ul className="mt-3 space-y-2">
             {hits.map((h) => (
               <li key={h.id} className="flex items-start gap-2 rounded-lg border border-border p-3">
-                <div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm">{h.statement}</p><p className="mt-0.5 text-xs text-muted">{h.subject ?? "—"}{h.topic ? ` / ${h.topic}` : ""}</p></div>
+                <div className="min-w-0 flex-1"><p className="line-clamp-2 text-sm">{h.statement}</p><p className="mt-0.5 text-xs text-muted">{h.subject ?? "—"}{h.topic ? ` / ${h.topic}` : ""}{h.difficulty ? ` · ${h.difficulty.toLowerCase()}` : ""}</p></div>
                 {inTest.has(h.id) ? <Badge tone="success">Added</Badge> : <Button size="sm" variant="secondary" disabled={locked} onClick={() => add(h)}><Plus />Add</Button>}
               </li>
             ))}
-            {!searching && hits.length === 0 && <li className="py-6 text-center text-sm text-muted">No approved questions found.</li>}
+            {!searching && hits.length === 0 && (
+              <li className="py-6 text-center text-sm text-muted">No approved questions match. <a href="/admin/questions" target="_blank" rel="noreferrer" className="text-brand underline">Create or approve questions</a>, then press Refresh.</li>
+            )}
           </ul>
+          {hits.length > 0 && (
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <Button variant="secondary" size="sm" disabled={locked} onClick={addAllShown}>Add all {hits.filter((h) => !inTest.has(h.id)).length} shown</Button>
+              {hitInfo.page < hitInfo.totalPages
+                ? <Button variant="ghost" size="sm" disabled={searching} onClick={loadMore}>{searching ? "Loading…" : `Load more (${hits.length} of ${hitInfo.total})`}</Button>
+                : <span className="text-xs text-muted">All {hitInfo.total} shown</span>}
+            </div>
+          )}
         </Card>
       </div>
 
       <Card className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-semibold">Publishing</h2><p className="text-xs text-muted">{dirty ? "Save your question changes before publishing." : "Publishing validates that every question is approved."}</p></div>
+          <div>
+            <h2 className="font-semibold">Publishing</h2>
+            <ul className="mt-1 space-y-0.5 text-xs">
+              {[
+                [items.length > 0 && !dirty, items.length === 0 ? "Add at least one question" : dirty ? "Save your question changes" : `${items.length} questions saved`],
+                [!settingsDirty, settingsDirty ? "Save your settings" : "Settings saved"],
+                [badMarks.length === 0, badMarks.length ? "Fix questions whose negative marks exceed their marks" : "Marking is valid"],
+              ].map(([ok, text], i) => <li key={i} className={ok ? "text-muted" : "text-warning"}>{ok ? "✓" : "○"} {text as string}</li>)}
+            </ul>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" onClick={() => setPreview((v) => !v)}>{preview ? <EyeOff /> : <Eye />}{preview ? "Hide preview" : "Preview exam"}</Button>
             {test.status === "PUBLISHED"
               ? <ActionButton label="Unpublish" method="DELETE" url={`/api/admin/tests/${test.id}/publish`} size="md" confirm="Students will no longer be able to start this test. In-progress attempts are unaffected." success="Test unpublished" />
-              : <ActionButton label="Publish test" method="POST" url={`/api/admin/tests/${test.id}/publish`} size="md" variant="default" success="Test published" className={dirty ? "pointer-events-none opacity-50" : ""} />}
+              : <ActionButton label="Publish test" method="POST" url={`/api/admin/tests/${test.id}/publish`} size="md" variant="default" success="Test published" className={dirty || settingsDirty || items.length === 0 || badMarks.length > 0 ? "pointer-events-none opacity-50" : ""} />}
           </div>
         </div>
       </Card>

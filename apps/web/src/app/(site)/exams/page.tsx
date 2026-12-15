@@ -1,6 +1,6 @@
 ﻿import Link from "next/link";
 import { SearchX } from "lucide-react";
-import { SiteHeader } from "@/components/layout/site-header";
+import { CatalogueFrame } from "@/components/layout/catalogue-frame";
 import { SeriesCard } from "@/components/marketing/series-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -15,8 +15,7 @@ export default async function ExamsPage({ searchParams }: PageProps<"/exams">) {
   const [categories, results] = await Promise.all([listCategories(), q ? listSeries({ q }) : Promise.resolve([])]);
 
   return (
-    <>
-      <SiteHeader />
+    <CatalogueFrame>
       <main className="mx-auto max-w-6xl px-6 py-10">
         <h1 className="text-3xl font-semibold tracking-tight">Examinations</h1>
         <form className="mt-5 flex max-w-lg gap-2">
@@ -49,6 +48,6 @@ export default async function ExamsPage({ searchParams }: PageProps<"/exams">) {
           </div>
         </section>
       </main>
-    </>
+    </CatalogueFrame>
   );
 }

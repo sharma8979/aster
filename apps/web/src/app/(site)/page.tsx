@@ -38,7 +38,7 @@ export default async function Home() {
         <section className="bg-navy bg-[radial-gradient(70%_60%_at_50%_0%,rgba(99,102,241,0.45),transparent)] px-6 pb-24 pt-36 text-center text-white">
           <h1 className="mx-auto max-w-3xl text-4xl font-semibold tracking-tight sm:text-6xl">Crack your exam with mock tests that feel real</h1>
           <p className="mx-auto mt-5 max-w-xl text-lg text-slate-300">Timed tests, instant solutions and analytics that show exactly where you lose marks.</p>
-          <form action="/exams" className="mx-auto mt-8 flex max-w-xl items-center gap-2 rounded-xl bg-white p-1.5 shadow-lg">
+          <form action="/exams" className="mx-auto mt-8 flex max-w-xl items-center gap-2 rounded-xl bg-surface p-1.5 shadow-lg">
             <Search className="ml-3 size-5 shrink-0 text-muted" />
             <input name="q" aria-label="Search examinations" placeholder="Search SSC CGL, IBPS PO, UPSC…" className="h-10 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted" />
             <Button type="submit">Search</Button>
@@ -120,11 +120,12 @@ export default async function Home() {
 
         {/* Pricing */}
         <section id="pricing" className="mx-auto max-w-6xl scroll-mt-8 px-6 pb-16">
-          <Reveal><h2 className="text-2xl font-semibold tracking-tight">Simple pricing</h2><p className="mt-1 text-muted">No subscriptions. Pay once per series, keep access.</p></Reveal>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <Reveal><h2 className="text-2xl font-semibold tracking-tight">Simple pricing</h2><p className="mt-1 text-muted">Buy a series once and keep it, or unlock every exam with an All-Access Pass.</p></Reveal>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
             {[
               { name: "Free", price: "₹0", points: ["Free tests in every category", "Instant results and solutions", "Basic performance analytics"], cta: "Start free", href: "/register", primary: false },
-              { name: "Premium series", price: "Per series", points: ["Full-length mock test series", "Detailed solutions and section analysis", "Lifetime access to purchased series", "Secure Razorpay checkout"], cta: "Browse series", href: "/exams", primary: true },
+              { name: "Premium series", price: "Per series", points: ["Full-length mock test series", "Detailed solutions and section analysis", "Lifetime access to purchased series", "Secure Razorpay checkout"], cta: "Browse series", href: "/exams", primary: false },
+              { name: "All-Access Pass", price: "All exams", points: ["Every published test series, now and later", "New series unlock automatically", "One simple price for the whole platform", "Choose monthly, yearly or lifetime"], cta: "See pass pricing", href: "/pricing", primary: true },
             ].map((p) => (
               <Reveal key={p.name}>
                 <Card className={`h-full p-6 ${p.primary ? "border-brand ring-1 ring-brand/30" : ""}`}>

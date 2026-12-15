@@ -8,7 +8,8 @@ import { getAdminAnalytics } from "@/server/services/analytics";
 export const metadata = { title: "Analytics · Admin" };
 
 export default async function AdminAnalyticsPage() {
-  await requireRole("ADMIN");
+  const user = await requireRole("ADMIN");
+  const showRevenue = user.role === "SUPER_ADMIN";
   const a = await getAdminAnalytics();
   return (
     <main className="mx-auto max-w-6xl p-6 lg:p-10">
@@ -16,7 +17,7 @@ export default async function AdminAnalyticsPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="p-5"><h2 className="mb-2 font-semibold">Test attempts per day</h2><DayBars data={a.attemptsPerDay} label="Attempts" /></Card>
         <Card className="p-5"><h2 className="mb-2 font-semibold">New students per day</h2><DayBars data={a.signupsPerDay} label="New students" /></Card>
-        <Card className="p-5 lg:col-span-2"><h2 className="mb-2 font-semibold">Revenue per day (₹)</h2><DayBars data={a.revenuePerDay} label="Revenue" prefix="₹" /></Card>
+        {showRevenue && <Card className="p-5 lg:col-span-2"><h2 className="mb-2 font-semibold">Revenue per day (₹)</h2><DayBars data={a.revenuePerDay} label="Revenue" prefix="₹" /></Card>}
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div>

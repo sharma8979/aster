@@ -5,6 +5,8 @@ import { audit } from "@/lib/audit";
 import { AppError, badRequest, conflict, notFound, page } from "@/lib/api/http";
 import { createOrder, createRefund, requireConfigured, type RzpRefund } from "@/lib/razorpay";
 import { formatReceiptNo, verifyCheckoutSignature } from "@/lib/razorpay-sig";
+import { checkCanBuyPass, passEnd, passStart, repackPasses } from "@/lib/pass-rules";
+import { hasActivePass, myLivePasses } from "@/server/services/passes";
 
 type Actor = { id: string; role?: string };
 const PENDING_REUSE_MS = 45 * 60_000;
@@ -22,6 +24,7 @@ export async function createCheckout(actor: Actor, seriesId: string) {
   const now = new Date();
   const owned = await prisma.entitlement.findFirst({ where: { userId: actor.id, seriesId, status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, select: { id: true } });
   if (owned) throw conflict("You already have access to this series");
+  if (await hasActivePass(actor.id, now)) throw conflict("Your All-Access Pass already includes this series");
 
   // Reuse a recent unpaid order so repeated clicks / retries don't litter Razorpay with orders.
   const reusable = await prisma.payment.findFirst({
@@ -50,6 +53,41 @@ export async function createCheckout(actor: Actor, seriesId: string) {
 const checkoutPayload = (keyId: string, orderId: string, purchaseId: string, amount: number, title: string) =>
   ({ keyId, orderId, purchaseId, amount, currency: "INR" as const, name: "TestMaster", description: title });
 
+/** Create (or reuse) a Razorpay order for an All-Access Pass. Price and duration ALWAYS come from our database. */
+export async function createPassCheckout(actor: Actor, planId: string) {
+  const { keyId } = requireConfigured();
+  const plan = await prisma.accessPlan.findFirst({ where: { id: planId, status: "PUBLISHED" }, select: { id: true, name: true, pricePaise: true, currency: true } });
+  if (!plan) throw notFound("Pass");
+  if (plan.pricePaise < 100) throw badRequest("This pass is not available for purchase");
+  if (plan.currency !== "INR") throw badRequest("Unsupported currency");
+
+  const now = new Date();
+  const can = checkCanBuyPass(await myLivePasses(actor.id, now), now);
+  if (!can.ok) throw conflict(can.reason);
+
+  const reusable = await prisma.payment.findFirst({
+    where: { status: "CREATED", amountPaise: plan.pricePaise, createdAt: { gt: new Date(now.getTime() - PENDING_REUSE_MS) }, purchase: { userId: actor.id, planId, status: "PENDING" } },
+    orderBy: { createdAt: "desc" }, select: { razorpayOrderId: true, purchaseId: true },
+  });
+  if (reusable) return checkoutPayload(keyId, reusable.razorpayOrderId, reusable.purchaseId, plan.pricePaise, plan.name);
+
+  const purchase = await prisma.purchase.create({ data: { userId: actor.id, planId, amountPaise: plan.pricePaise, currency: "INR" }, select: { id: true } });
+  let order;
+  try {
+    order = await createOrder({ amountPaise: plan.pricePaise, receipt: purchase.id, notes: { purchaseId: purchase.id, planId, userId: actor.id } });
+  } catch (e) {
+    await prisma.purchase.update({ where: { id: purchase.id }, data: { status: "FAILED" } });
+    throw e;
+  }
+  if (order.amount !== plan.pricePaise) {
+    await prisma.purchase.update({ where: { id: purchase.id }, data: { status: "FAILED" } });
+    throw new AppError(502, "Payment provider returned an unexpected amount", "gateway_error");
+  }
+  await prisma.payment.create({ data: { purchaseId: purchase.id, amountPaise: plan.pricePaise, razorpayOrderId: order.id } });
+  await audit(actor.id, "purchase.create", "Purchase", purchase.id, { planId, amountPaise: plan.pricePaise });
+  return checkoutPayload(keyId, order.id, purchase.id, plan.pricePaise, plan.name);
+}
+
 // ─────────────────────────── fulfilment (shared by verify + webhook) ───────────────────────────
 
 export type FulfilResult = "fulfilled" | "already" | "mismatch" | "unknown_order";
@@ -62,7 +100,7 @@ export async function fulfilOrder(p: { orderId: string; paymentId: string; amoun
   return prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM payments WHERE "razorpayOrderId" = ${p.orderId} FOR UPDATE`;
     if (!locked[0]) return "unknown_order";
-    const pay = await tx.payment.findUniqueOrThrow({ where: { id: locked[0].id }, include: { purchase: { include: { series: { select: { validityDays: true } } } } } });
+    const pay = await tx.payment.findUniqueOrThrow({ where: { id: locked[0].id }, include: { purchase: { include: { series: { select: { validityDays: true } }, plan: { select: { id: true, name: true, durationDays: true } } } } } });
 
     if (pay.amountPaise !== p.amountPaise) {
       await tx.payment.update({ where: { id: pay.id }, data: { failureReason: `Amount mismatch: expected ${pay.amountPaise}, provider reported ${p.amountPaise}` } });
@@ -79,13 +117,21 @@ export async function fulfilOrder(p: { orderId: string; paymentId: string; amoun
     const receiptNo = formatReceiptNo(new Date().getUTCFullYear(), nextval);
     await tx.payment.update({ where: { id: pay.id }, data: { status: "CAPTURED", razorpayPaymentId: p.paymentId, razorpaySignature: p.signature ?? null, method: p.method ?? null, failureReason: null } });
     await tx.purchase.update({ where: { id: pay.purchaseId }, data: { status: "COMPLETED", receiptNo } });
-    const days = pay.purchase.series.validityDays;
-    const expiresAt = days ? new Date(Date.now() + days * 86_400_000) : null;
-    await tx.entitlement.upsert({
-      where: { userId_seriesId: { userId: pay.purchase.userId, seriesId: pay.purchase.seriesId } },
-      create: { userId: pay.purchase.userId, seriesId: pay.purchase.seriesId, purchaseId: pay.purchaseId, expiresAt },
-      update: { status: "ACTIVE", purchaseId: pay.purchaseId, grantedAt: new Date(), revokedAt: null, expiresAt },
-    });
+    if (pay.purchase.plan) {
+      // All-Access Pass: queue it after any pass still running (renewals), otherwise start now.
+      const now = new Date();
+      const rows = await tx.subscription.findMany({ where: { userId: pay.purchase.userId, status: "ACTIVE" }, select: { status: true, startsAt: true, endsAt: true } });
+      const startsAt = passStart(rows, now);
+      await tx.subscription.create({ data: { userId: pay.purchase.userId, planId: pay.purchase.plan.id, purchaseId: pay.purchaseId, plan: pay.purchase.plan.name, status: "ACTIVE", startsAt, endsAt: passEnd(startsAt, pay.purchase.plan.durationDays) } });
+    } else if (pay.purchase.seriesId) {
+      const days = pay.purchase.series?.validityDays;
+      const expiresAt = days ? new Date(Date.now() + days * 86_400_000) : null;
+      await tx.entitlement.upsert({
+        where: { userId_seriesId: { userId: pay.purchase.userId, seriesId: pay.purchase.seriesId } },
+        create: { userId: pay.purchase.userId, seriesId: pay.purchase.seriesId, purchaseId: pay.purchaseId, expiresAt },
+        update: { status: "ACTIVE", purchaseId: pay.purchaseId, grantedAt: new Date(), revokedAt: null, expiresAt },
+      });
+    }
     await audit(pay.purchase.userId, "payment.captured", "Payment", pay.id, { source: p.source, receiptNo, amountPaise: pay.amountPaise }, tx);
     return "fulfilled";
   });
@@ -94,7 +140,7 @@ export async function fulfilOrder(p: { orderId: string; paymentId: string; amoun
 /** Called by the browser after Razorpay Checkout succeeds. The signature proves the payment/order pair is genuine. */
 export async function verifyPayment(actor: Actor, body: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) {
   const { keySecret } = requireConfigured();
-  const pay = await prisma.payment.findUnique({ where: { razorpayOrderId: body.razorpay_order_id }, include: { purchase: { select: { userId: true, seriesId: true } } } });
+  const pay = await prisma.payment.findUnique({ where: { razorpayOrderId: body.razorpay_order_id }, include: { purchase: { select: { userId: true, seriesId: true, planId: true } } } });
   if (!pay || pay.purchase.userId !== actor.id) throw notFound("Order"); // never reveal other users' orders
   if (!verifyCheckoutSignature(body.razorpay_order_id, body.razorpay_payment_id, body.razorpay_signature, keySecret)) {
     await audit(actor.id, "payment.bad_signature", "Payment", pay.id, { paymentId: body.razorpay_payment_id });
@@ -102,7 +148,7 @@ export async function verifyPayment(actor: Actor, body: { razorpay_order_id: str
   }
   const r = await fulfilOrder({ orderId: body.razorpay_order_id, paymentId: body.razorpay_payment_id, amountPaise: pay.amountPaise, signature: body.razorpay_signature, source: "verify" });
   if (r === "mismatch") throw conflict("This payment could not be matched to the order. Contact support with your payment id.");
-  return { status: "paid" as const, seriesId: pay.purchase.seriesId, purchaseId: pay.purchaseId };
+  return { status: "paid" as const, seriesId: pay.purchase.seriesId, planId: pay.purchase.planId, purchaseId: pay.purchaseId };
 }
 
 // ─────────────────────────── refunds ───────────────────────────
@@ -126,6 +172,12 @@ export async function applyRefund(refund: { id: string; paymentRzpId: string; am
     if (full) {
       await tx.purchase.update({ where: { id: pay.purchaseId }, data: { status: "REFUNDED" } });
       await tx.entitlement.updateMany({ where: { purchaseId: pay.purchaseId, status: "ACTIVE" }, data: { status: "REVOKED", revokedAt: new Date() } });
+      const revoked = await tx.subscription.updateMany({ where: { purchaseId: pay.purchaseId, status: "ACTIVE" }, data: { status: "REVOKED" } });
+      if (revoked.count > 0) {
+        // close the gap a revoked pass leaves, so a queued renewal starts straight away
+        const rest = await tx.subscription.findMany({ where: { userId: pay.purchase.userId, status: "ACTIVE" }, select: { id: true, startsAt: true, endsAt: true } });
+        for (const c of repackPasses(rest, new Date())) await tx.subscription.update({ where: { id: c.id }, data: { startsAt: c.startsAt, endsAt: c.endsAt } });
+      }
     }
     await audit(meta.actorId ?? null, "payment.refund", "Payment", pay.id, { refundId: refund.id, amountPaise: refund.amountPaise, totalRefunded: refunded, full, status: refund.status }, tx);
     return "applied" as const;
@@ -207,9 +259,9 @@ export async function handleWebhook(eventId: string, rawBody: string): Promise<"
 export async function listMyPurchases(userId: string) {
   const rows = await prisma.purchase.findMany({
     where: { userId, status: { in: ["COMPLETED", "REFUNDED"] } }, orderBy: { createdAt: "desc" }, take: 50,
-    select: { id: true, status: true, amountPaise: true, receiptNo: true, createdAt: true, series: { select: { title: true, slug: true } }, payments: { select: { refundedPaise: true, method: true } } },
+    select: { id: true, status: true, amountPaise: true, receiptNo: true, createdAt: true, series: { select: { title: true, slug: true } }, plan: { select: { name: true, durationDays: true } }, payments: { select: { refundedPaise: true, method: true } } },
   });
-  return rows.map((r) => ({ id: r.id, status: r.status, amountPaise: r.amountPaise, receiptNo: r.receiptNo, createdAt: r.createdAt, seriesTitle: r.series.title, seriesSlug: r.series.slug, refundedPaise: r.payments.reduce((a, p) => a + p.refundedPaise, 0) }));
+  return rows.map((r) => ({ id: r.id, status: r.status, amountPaise: r.amountPaise, receiptNo: r.receiptNo, createdAt: r.createdAt, kind: r.plan ? ("pass" as const) : ("series" as const), seriesTitle: r.series?.title ?? r.plan?.name ?? "Purchase", seriesSlug: r.series?.slug ?? null, durationDays: r.plan?.durationDays ?? null, refundedPaise: r.payments.reduce((a, p) => a + p.refundedPaise, 0) }));
 }
 
 /** Receipt data. Only the buyer (or staff) may see it; anyone else gets 404. */
@@ -217,13 +269,13 @@ export async function getReceipt(viewer: { id: string; role: string }, purchaseI
   const p = await prisma.purchase.findUnique({
     where: { id: purchaseId },
     select: { id: true, userId: true, status: true, amountPaise: true, currency: true, receiptNo: true, createdAt: true, updatedAt: true,
-      user: { select: { name: true, email: true } }, series: { select: { title: true, validityDays: true } },
+      user: { select: { name: true, email: true } }, series: { select: { title: true, validityDays: true } }, plan: { select: { name: true, durationDays: true } },
       payments: { where: { status: { in: ["CAPTURED", "REFUNDED", "PARTIALLY_REFUNDED"] } }, take: 1, select: { razorpayPaymentId: true, method: true, refundedPaise: true } } },
   });
   const staff = viewer.role === "ADMIN" || viewer.role === "SUPER_ADMIN";
   if (!p || !p.receiptNo || (p.userId !== viewer.id && !staff)) throw notFound("Receipt");
   const pay = p.payments[0];
-  return { id: p.id, receiptNo: p.receiptNo, issuedAt: p.updatedAt, amountPaise: p.amountPaise, status: p.status, customer: p.user.name ?? p.user.email, email: p.user.email, item: p.series.title, validityDays: p.series.validityDays, paymentId: pay?.razorpayPaymentId ?? null, method: pay?.method ?? null, refundedPaise: pay?.refundedPaise ?? 0 };
+  return { id: p.id, receiptNo: p.receiptNo, issuedAt: p.updatedAt, amountPaise: p.amountPaise, status: p.status, customer: p.user.name ?? p.user.email, email: p.user.email, item: p.series?.title ?? (p.plan ? `${p.plan.name} (All-Access Pass)` : "Purchase"), validityDays: p.series ? p.series.validityDays : (p.plan?.durationDays ?? null), paymentId: pay?.razorpayPaymentId ?? null, method: pay?.method ?? null, refundedPaise: pay?.refundedPaise ?? 0 };
 }
 
 export async function listPayments(p: { page: number; pageSize: number; status?: Prisma.PaymentWhereInput["status"] }) {
@@ -231,11 +283,11 @@ export async function listPayments(p: { page: number; pageSize: number; status?:
   const [rows, total, revenue] = await Promise.all([
     prisma.payment.findMany({
       where, orderBy: { createdAt: "desc" }, skip: (p.page - 1) * p.pageSize, take: p.pageSize,
-      select: { id: true, status: true, amountPaise: true, refundedPaise: true, method: true, razorpayPaymentId: true, failureReason: true, createdAt: true, purchase: { select: { receiptNo: true, user: { select: { email: true } }, series: { select: { title: true } } } } },
+      select: { id: true, status: true, amountPaise: true, refundedPaise: true, method: true, razorpayPaymentId: true, failureReason: true, createdAt: true, purchase: { select: { receiptNo: true, user: { select: { email: true } }, series: { select: { title: true } }, plan: { select: { name: true } } } } },
     }),
     prisma.payment.count({ where }),
     prisma.payment.aggregate({ where: { status: { in: ["CAPTURED", "PARTIALLY_REFUNDED", "REFUNDED"] } }, _sum: { amountPaise: true, refundedPaise: true }, _count: true }),
   ]);
-  return { ...page(rows.map((r) => ({ id: r.id, status: r.status, amountPaise: r.amountPaise, refundedPaise: r.refundedPaise, method: r.method, razorpayPaymentId: r.razorpayPaymentId, failureReason: r.failureReason, createdAt: r.createdAt, receiptNo: r.purchase.receiptNo, email: r.purchase.user.email, series: r.purchase.series.title })), total, p),
+  return { ...page(rows.map((r) => ({ id: r.id, status: r.status, amountPaise: r.amountPaise, refundedPaise: r.refundedPaise, method: r.method, razorpayPaymentId: r.razorpayPaymentId, failureReason: r.failureReason, createdAt: r.createdAt, receiptNo: r.purchase.receiptNo, email: r.purchase.user.email, series: r.purchase.series?.title ?? (r.purchase.plan ? `${r.purchase.plan.name} (All-Access Pass)` : "Purchase") })), total, p),
     summary: { paidCount: revenue._count, grossPaise: revenue._sum.amountPaise ?? 0, refundedPaise: revenue._sum.refundedPaise ?? 0, netPaise: (revenue._sum.amountPaise ?? 0) - (revenue._sum.refundedPaise ?? 0) } };
 }

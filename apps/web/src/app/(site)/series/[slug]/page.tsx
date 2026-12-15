@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Clock, FileText, Lock, MinusCircle, Target } from "lucide-react";
 import { auth } from "@/auth";
-import { SiteHeader } from "@/components/layout/site-header";
+import { CatalogueFrame } from "@/components/layout/catalogue-frame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { BuyButton } from "@/components/marketing/buy-button";
 import { paymentsConfigured } from "@/lib/razorpay";
 import { formatPrice } from "@/lib/utils";
 import { getSeriesDetail } from "@/server/services/catalogue";
+import { listPublishedPlans } from "@/server/services/passes";
 
 export async function generateMetadata({ params }: PageProps<"/series/[slug]">) {
   const d = await getSeriesDetail((await params).slug);
@@ -21,7 +22,9 @@ export default async function SeriesPage({ params }: PageProps<"/series/[slug]">
   const session = await auth();
   const detail = await getSeriesDetail(slug, session?.user ? { id: session.user.id, role: session.user.role } : undefined);
   if (!detail) notFound();
-  const { summary: s, tests, owned } = detail;
+  const { summary: s, tests, owned, viaPass } = detail;
+  const plans = s.isFree || owned ? [] : await listPublishedPlans();
+  const cheapest = plans.length ? Math.min(...plans.map((p) => p.pricePaise)) : null;
   const firstOpen = tests.find((t) => t.accessible);
 
   const facts = [
@@ -33,8 +36,7 @@ export default async function SeriesPage({ params }: PageProps<"/series/[slug]">
   ];
 
   return (
-    <>
-      <SiteHeader />
+    <CatalogueFrame>
       <main className="mx-auto grid max-w-6xl gap-8 px-6 py-10 lg:grid-cols-[1fr_320px]">
         <div>
           <nav className="text-sm text-muted">
@@ -91,7 +93,10 @@ export default async function SeriesPage({ params }: PageProps<"/series/[slug]">
             </dl>
             {session?.user ? (
               firstOpen && (s.isFree || owned) ? (
-                <Button asChild className="mt-5 w-full"><Link href={`/tests/${firstOpen.id}/instructions`}>{owned ? "Open your series" : "Start first test"}</Link></Button>
+                <>
+                  <Button asChild className="mt-5 w-full"><Link href={`/tests/${firstOpen.id}/instructions`}>{owned ? "Open your series" : "Start first test"}</Link></Button>
+                  {viaPass && <p className="mt-3 text-center text-xs text-muted">Included in your All-Access Pass</p>}
+                </>
               ) : (
                 <>
                   {firstOpen && <Button asChild variant="secondary" className="mt-5 w-full"><Link href={`/tests/${firstOpen.id}/instructions`}>Try the free preview</Link></Button>}
@@ -103,9 +108,14 @@ export default async function SeriesPage({ params }: PageProps<"/series/[slug]">
                 <Link href={`/login?callbackUrl=/series/${s.slug}`}>{s.isFree ? "Sign in to start" : "Sign in to buy"}</Link>
               </Button>
             )}
+            {cheapest !== null && (
+              <p className="mt-4 border-t border-border pt-3 text-center text-sm text-muted">
+                Or unlock <strong className="text-foreground">every series</strong> with an <Link href="/pricing" className="text-brand underline">All-Access Pass</Link> from {formatPrice(cheapest)}.
+              </p>
+            )}
           </Card>
         </aside>
       </main>
-    </>
+    </CatalogueFrame>
   );
 }

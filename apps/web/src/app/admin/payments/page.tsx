@@ -17,7 +17,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const TONE = { CREATED: "neutral", PENDING: "neutral", CAPTURED: "success", FAILED: "danger", REFUNDED: "warning", PARTIALLY_REFUNDED: "warning" } as const;
 
 export default async function PaymentsPage({ searchParams }: PageProps<"/admin/payments">) {
-  const user = await requireRole("ADMIN");
+  const user = await requireRole("SUPER_ADMIN");
   const canRefund = hasMinRole(user.role, "SUPER_ADMIN");
   const sp = await searchParams;
   const parsed = paymentListQuery.safeParse({ page: one(sp.page), status: one(sp.status) || undefined, pageSize: 20 });

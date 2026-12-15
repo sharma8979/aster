@@ -2,18 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, BookOpen, GraduationCap, Layers, LayoutDashboard, LogOut, Receipt, Settings, ShoppingBag, Users, Library, ClipboardList, Globe, ScrollText } from "lucide-react";
+import { BarChart3, BookOpen, FileText, GraduationCap, Layers, LayoutDashboard, LogOut, PlusCircle, Receipt, Tag, Settings, ShoppingBag, Users, Library, ClipboardList, Globe, ScrollText } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const ICONS = { LayoutDashboard, BookOpen, ShoppingBag, BarChart3, Settings, Users, Layers, Receipt, Library, ClipboardList, Globe, ScrollText };
+const ICONS = { Tag, FileText, PlusCircle, LayoutDashboard, BookOpen, ShoppingBag, BarChart3, Settings, Users, Layers, Receipt, Library, ClipboardList, Globe, ScrollText };
 
-export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; soon?: boolean };
+export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; soon?: boolean; /** other path prefixes that should highlight this item */ also?: string[] };
 
 export function AppShell({
   items, title, userLabel, signOut, children,
 }: { items: NavItem[]; title: string; userLabel: string; signOut: () => Promise<void>; children: React.ReactNode }) {
   const pathname = usePathname();
-  const isActive = (href: string) => (href === "/dashboard" || href === "/admin" ? pathname === href : pathname.startsWith(href));
+  const isActive = (href: string, also: string[] = []) => (href === "/dashboard" || href === "/admin" ? pathname === href : [href, ...also].some((p) => pathname === p || pathname.startsWith(p + "/")));
 
   const nav = items.map((item) => {
     const Icon = ICONS[item.icon];
@@ -26,8 +26,8 @@ export function AppShell({
       );
     }
     return (
-      <Link key={item.label} href={item.href} aria-current={isActive(item.href) ? "page" : undefined}
-        className={cn(base, "transition-colors", isActive(item.href) ? "bg-brand text-white" : "text-slate-300 hover:bg-white/10 hover:text-white")}>
+      <Link key={item.label} href={item.href} aria-current={isActive(item.href, item.also) ? "page" : undefined}
+        className={cn(base, "transition-colors", isActive(item.href, item.also) ? "bg-brand text-white" : "text-slate-300 hover:bg-white/10 hover:text-white")}>
         <Icon className="size-4" />{item.label}
       </Link>
     );

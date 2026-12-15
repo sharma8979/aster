@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { canStartTest } from "@/lib/access";
 import { isStaff, type AppRole } from "@/lib/auth/rbac";
+import { hasActivePass } from "@/server/services/passes";
 
 const seriesInclude = {
   examination: { select: { name: true, slug: true, category: { select: { name: true, slug: true } } } },
@@ -64,12 +65,16 @@ export async function getSeriesDetail(slug: string, viewer?: { id: string; role:
   const row = await prisma.testSeries.findFirst({ where: { slug, ...published }, include: seriesInclude });
   if (!row) return null;
   const now = new Date();
-  const owned = viewer
-    ? !!(await prisma.entitlement.findFirst({ where: { userId: viewer.id, seriesId: row.id, status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, select: { id: true } }))
-    : false;
+  const [ownedSeries, viaPass] = viewer
+    ? await Promise.all([
+        prisma.entitlement.findFirst({ where: { userId: viewer.id, seriesId: row.id, status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, select: { id: true } }),
+        hasActivePass(viewer.id, now),
+      ])
+    : [null, false];
+  const owned = !!ownedSeries || viaPass;
   const staff = isStaff(viewer?.role);
   return {
-    summary: summarize(row), owned,
+    summary: summarize(row), owned, viaPass: viaPass && !ownedSeries,
     tests: row.tests.map((t) => ({
       id: t.id, title: t.title, durationMinutes: t.durationMinutes, questions: t._count.questions,
       totalMarks: Number(t.totalMarks), isFreePreview: t.isFreePreview,

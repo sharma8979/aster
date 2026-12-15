@@ -8,7 +8,7 @@ try { process.loadEnvFile(new URL("../.env", import.meta.url)); } catch { /* CI 
 const BASE = process.env.SMOKE_BASE ?? "http://localhost:3000";
 const prisma = new PrismaClient();
 let pass = 0, fail = 0;
-const check = (name, cond, extra = "") => { cond ? pass++ : fail++; console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${!cond && extra ? `  -> ${extra}` : ""}`); };
+const check = (name, cond, extra = "") => { if (cond) pass++; else fail++; console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${!cond && extra ? `  -> ${extra}` : ""}`); };
 const section = (t) => console.log(`\n== ${t}`);
 
 class Client {
@@ -88,7 +88,7 @@ async function main() {
 
   section("Admin analytics");
   const ad = await admin.req("GET", "/admin/analytics");
-  check("admin analytics renders 200 with charts and tables", ad.code === 200 && /Test attempts per day/.test(ad.text) && /Hardest questions/.test(ad.text) && /Revenue per day/.test(ad.text), String(ad.code));
+  check("admin analytics renders 200 with charts and tables, without revenue", ad.code === 200 && /Test attempts per day/.test(ad.text) && /Hardest questions/.test(ad.text) && !/Revenue per day/.test(ad.text), String(ad.code)); // plain admins must not see revenue
   check("the seeded test appears in most-attempted tests", /SmokeAn Test/.test(ad.text));
 
   await cleanup(); await redis.quit(); await prisma.$disconnect();

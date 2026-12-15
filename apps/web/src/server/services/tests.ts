@@ -37,7 +37,10 @@ export async function getTestAdmin(id: string) {
 export async function createTest(actor: Actor, input: { seriesId: string } & Record<string, unknown>) {
   if (!(await prisma.testSeries.findUnique({ where: { id: input.seriesId }, select: { id: true } }))) throw badRequest("Test series does not exist");
   return prisma.$transaction(async (tx) => {
-    const t = await tx.test.create({ data: { ...input, totalMarks: 0 } as Prisma.TestUncheckedCreateInput });
+    // New tests go to the end of the series (they used to all get sortOrder 0, i.e. an arbitrary order).
+    const last = await tx.test.aggregate({ where: { seriesId: input.seriesId }, _max: { sortOrder: true } });
+    const sortOrder = (input.sortOrder as number | undefined) || (last._max.sortOrder ?? 0) + 1;
+    const t = await tx.test.create({ data: { ...input, sortOrder, totalMarks: 0 } as Prisma.TestUncheckedCreateInput });
     await audit(actor.id, "test.create", "Test", t.id, { title: t.title }, tx);
     return t;
   });

@@ -11,7 +11,7 @@ export async function getAdminOverview() {
     prisma.purchase.count({ where: { status: "COMPLETED" } }),
     prisma.testAttempt.count(),
     prisma.user.findMany({ orderBy: { createdAt: "desc" }, take: 5, select: { id: true, name: true, email: true, role: true, createdAt: true } }),
-    prisma.payment.findMany({ orderBy: { createdAt: "desc" }, take: 5, select: { id: true, amountPaise: true, status: true, createdAt: true, purchase: { select: { user: { select: { email: true } }, series: { select: { title: true } } } } } }),
+    prisma.payment.findMany({ orderBy: { createdAt: "desc" }, take: 5, select: { id: true, amountPaise: true, status: true, createdAt: true, purchase: { select: { user: { select: { email: true } }, series: { select: { title: true } }, plan: { select: { name: true } } } } } }),
     prisma.testAttempt.groupBy({ by: ["status"], _count: true }),
   ]);
   return {

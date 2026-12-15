@@ -14,14 +14,14 @@ import { api, describeError } from "@/lib/api/client";
 type SeriesForm = { examinationId: string; title: string; description: string; difficulty: "EASY" | "MEDIUM" | "HARD"; isFree: boolean; priceRupees: number; validityDays: string };
 export type SeriesRow = { id: string; examinationId: string; title: string; description: string | null; difficulty: "EASY" | "MEDIUM" | "HARD"; isFree: boolean; pricePaise: number; validityDays: number | null };
 
-export function SeriesDialog({ examinations, series }: { examinations: { id: string; name: string }[]; series?: SeriesRow }) {
+export function SeriesDialog({ examinations, series, defaultExaminationId }: { examinations: { id: string; name: string }[]; series?: SeriesRow; defaultExaminationId?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const { register, handleSubmit, control, reset, formState: { errors } } = useForm<SeriesForm>({
     defaultValues: series
       ? { examinationId: series.examinationId, title: series.title, description: series.description ?? "", difficulty: series.difficulty, isFree: series.isFree, priceRupees: series.pricePaise / 100, validityDays: series.validityDays?.toString() ?? "" }
-      : { examinationId: examinations[0]?.id ?? "", title: "", description: "", difficulty: "MEDIUM", isFree: false, priceRupees: 499, validityDays: "" },
+      : { examinationId: examinations.find((e) => e.id === defaultExaminationId)?.id ?? examinations[0]?.id ?? "", title: "", description: "", difficulty: "MEDIUM", isFree: false, priceRupees: 499, validityDays: "" },
   });
   const isFree = useWatch({ control, name: "isFree" });
 
@@ -34,9 +34,14 @@ export function SeriesDialog({ examinations, series }: { examinations: { id: str
         validityDays: v.validityDays ? Number(v.validityDays) : null,
       };
       try {
-        await (series ? api("PATCH", `/api/admin/series/${series.id}`, body) : api("POST", "/api/admin/series", body));
-        toast.success(series ? "Series updated" : "Series created");
-        setOpen(false); if (!series) reset(); router.refresh();
+        if (series) await api("PATCH", `/api/admin/series/${series.id}`, body);
+        else {
+          const created = await api<{ id: string }>("POST", "/api/admin/series", body);
+          toast.success("Series created — add its first test");
+          setOpen(false); reset(); router.push(`/admin/series/${created.id}`); return;
+        }
+        toast.success("Series updated");
+        setOpen(false); router.refresh();
       } catch (e) { toast.error(describeError(e)); }
     }),
   );

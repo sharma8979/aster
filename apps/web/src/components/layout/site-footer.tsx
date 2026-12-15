@@ -16,7 +16,7 @@ export function SiteFooter() {
           <p className="font-medium text-white">Explore</p>
           <ul className="mt-3 space-y-2">
             <li><Link href="/exams" className="hover:text-white">All exams</Link></li>
-            <li><Link href="/#pricing" className="hover:text-white">Pricing</Link></li>
+            <li><Link href="/pricing" className="hover:text-white">Pricing</Link></li>
             <li><Link href="/#faq" className="hover:text-white">FAQ</Link></li>
           </ul>
         </div>

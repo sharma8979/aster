@@ -19,6 +19,7 @@ export function homeFor(role?: AppRole | null): string {
 
 /** Path-prefix access rules used by proxy.ts (optimistic) – real checks live in the data layer. */
 export function requiredRoleForPath(pathname: string): AppRole | null {
+  if (pathname === "/admin/payments" || pathname.startsWith("/admin/payments/")) return "SUPER_ADMIN";
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return "ADMIN";
   if (["/dashboard", "/attempt", "/tests", "/receipts"].some((p) => pathname === p || pathname.startsWith(p + "/"))) return "STUDENT";
   return null;

@@ -23,15 +23,21 @@ export default async function SeriesAdminPage({ searchParams }: PageProps<"/admi
   const q = one(sp.q)?.trim() || undefined;
   const status = (["DRAFT", "PUBLISHED", "ARCHIVED"] as const).find((s) => s === one(sp.status));
   const pageNo = Math.max(1, Number(one(sp.page)) || 1);
+  const examinationId = one(sp.examinationId) || undefined;
   const [list, exams] = await Promise.all([
-    listSeriesAdmin({ page: pageNo, pageSize: 15, q, status }),
+    listSeriesAdmin({ page: pageNo, pageSize: 15, q, status, examinationId }),
     prisma.examination.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
 
   return (
     <main className="mx-auto max-w-6xl p-6 lg:p-10">
-      <PageHeader title="Test series" description="Bundles of tests sold (or given away) together." actions={<SeriesDialog examinations={exams} />} />
+      <PageHeader title="Test series" description="Bundles of tests sold (or given away) together."
+        actions={exams.length === 0
+          ? <Button asChild><Link href="/admin/new?goal=series">Create examination &amp; series</Link></Button>
+          : <><SeriesDialog examinations={exams} defaultExaminationId={examinationId} /><Button asChild variant="secondary"><Link href="/admin/new?goal=series">Guided setup</Link></Button></>} />
+      {exams.length === 0 && <p className="-mt-3 mb-4 text-sm text-muted">A series belongs to an examination, and there are none yet. The guided setup creates both.</p>}
       <form className="mb-4 flex flex-wrap gap-2">
+        <Select name="examinationId" defaultValue={examinationId ?? ""} className="w-52"><option value="">All examinations</option>{exams.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</Select>
         <Input name="q" defaultValue={q} placeholder="Search title" className="max-w-xs" />
         <Select name="status" defaultValue={status ?? ""} className="w-40"><option value="">All statuses</option><option>DRAFT</option><option>PUBLISHED</option><option>ARCHIVED</option></Select>
         <Button variant="secondary" type="submit">Filter</Button>
@@ -56,7 +62,7 @@ export default async function SeriesAdminPage({ searchParams }: PageProps<"/admi
           {list.items.length === 0 && <tr><Td colSpan={7} className="py-8 text-center text-muted">No test series match.</Td></tr>}
         </tbody>
       </Table>
-      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} basePath="/admin/series" params={{ q, status }} />
+      <Pagination page={list.page} totalPages={list.totalPages} total={list.total} basePath="/admin/series" params={{ q, status, examinationId }} />
     </main>
   );
 }

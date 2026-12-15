@@ -115,6 +115,8 @@ model User {
   phone         String?
   role          Role       @default(STUDENT)
   status        UserStatus @default(ACTIVE)
+  /// Bumped on password change/reset: every session signed in before that stops working.
+  sessionVersion Int       @default(0)
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
@@ -124,6 +126,7 @@ model User {
   entitlements     Entitlement[]
   notifications    Notification[]
   auditLogs        AuditLog[]
+  authTokens       AuthToken[]
   documents        Document[]
   subscriptions    Subscription[]
   createdQuestions Question[]     @relation("QuestionCreator")
@@ -476,7 +479,9 @@ model TestResult {
 model Purchase {
   id          String         @id @default(cuid())
   userId      String
-  seriesId    String
+  /// Exactly one of seriesId / planId is set (enforced by a CHECK constraint in the migration).
+  seriesId    String?
+  planId      String?
   status      PurchaseStatus @default(PENDING)
   amountPaise Int
   currency    String         @default("INR")
@@ -485,12 +490,15 @@ model Purchase {
   updatedAt   DateTime       @updatedAt
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
-  series       TestSeries    @relation(fields: [seriesId], references: [id], onDelete: Restrict)
+  series       TestSeries?   @relation(fields: [seriesId], references: [id], onDelete: Restrict)
+  plan         AccessPlan?   @relation(fields: [planId], references: [id], onDelete: Restrict)
   payments     Payment[]
   entitlements Entitlement[]
+  subscription Subscription?
 
   @@index([userId, status])
   @@index([seriesId])
+  @@index([planId])
   @@index([createdAt])
   @@map("purchases")
 }
@@ -566,19 +574,52 @@ model Entitlement {
   @@map("entitlements")
 }
 
+/// An All-Access Pass held by a user: unlocks every published test series while active (and series added later).
 model Subscription {
-  id        String   @id @default(cuid())
-  userId    String
-  plan      String
-  status    String
-  startsAt  DateTime
-  endsAt    DateTime
-  createdAt DateTime @default(now())
+  id         String    @id @default(cuid())
+  userId     String
+  planId     String?
+  purchaseId String?   @unique
+  /// Plan name at purchase time (the plan may be renamed or archived later).
+  plan       String
+  status     String // ACTIVE | REVOKED
+  startsAt   DateTime
+  /// null = lifetime
+  endsAt     DateTime?
+  createdAt  DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessPlan AccessPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  purchase   Purchase?   @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
 
   @@index([userId, status])
   @@map("subscriptions")
+}
+
+/// A sellable pass that unlocks ALL published test series (see Subscription). Priced and managed by admins.
+model AccessPlan {
+  id           String        @id @default(cuid())
+  slug         String        @unique
+  name         String
+  description  String?
+  /// Price in paise (INR minor unit).
+  pricePaise   Int
+  currency     String        @default("INR")
+  /// null = lifetime
+  durationDays Int?
+  /// Bullet points shown on the pricing page.
+  features     String[]
+  highlight    Boolean       @default(false)
+  status       PublishStatus @default(DRAFT)
+  sortOrder    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  purchases     Purchase[]
+  subscriptions Subscription[]
+
+  @@index([status, sortOrder])
+  @@map("access_plans")
 }
 
 // ───────────────────────── Platform ─────────────────────────
@@ -622,4 +663,20 @@ model PlatformSetting {
   updatedAt DateTime @updatedAt
 
   @@map("platform_settings")
+}
+
+/// One-time links for password reset and email verification. Only a SHA-256 of the token is stored.
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String // PASSWORD_RESET | EMAIL_VERIFY
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("auth_tokens")
 }

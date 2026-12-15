@@ -6,7 +6,7 @@ export const Table = (p: React.HTMLAttributes<HTMLTableElement>) => (
   </div>
 );
 export const Th = (p: React.ThHTMLAttributes<HTMLTableCellElement>) => (
-  <th {...p} className={cn("border-b border-border bg-slate-50 px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted", p.className)} />
+  <th {...p} className={cn("border-b border-border bg-surface-2 px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted", p.className)} />
 );
 export const Td = (p: React.TdHTMLAttributes<HTMLTableCellElement>) => (
   <td {...p} className={cn("border-b border-border px-4 py-3 align-middle last:border-b-0", p.className)} />

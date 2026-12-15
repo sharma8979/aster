@@ -9,6 +9,7 @@ import { deriveStatus, isMarked, type ResponseStatus } from "@/lib/palette";
 import { shuffle, shuffleWithinSections } from "@/lib/shuffle";
 import type { ResponseUpdate } from "@/lib/validation/attempt";
 import { isStaff, type AppRole } from "@/lib/auth/rbac";
+import { hasActivePass } from "@/server/services/passes";
 
 type Actor = { id: string; role: AppRole };
 /** Stored on TestAttempt.optionOrder: per question, its type and the option ids in the order shown. */
@@ -29,11 +30,14 @@ export async function startAttempt(actor: Actor, testId: string) {
   if (test.questions.length === 0) throw conflict("This test has no questions yet");
 
   const now = new Date();
-  const entitlement = await prisma.entitlement.findFirst({
-    where: { userId: actor.id, seriesId: test.series.id, status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
-    select: { id: true },
-  });
-  if (!canStartTest({ seriesIsFree: test.series.isFree, testIsFreePreview: test.isFreePreview, hasEntitlement: !!entitlement, isStaff: isStaff(actor.role) })) {
+  const [entitlement, pass] = await Promise.all([
+    prisma.entitlement.findFirst({
+      where: { userId: actor.id, seriesId: test.series.id, status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+      select: { id: true },
+    }),
+    hasActivePass(actor.id, now),
+  ]);
+  if (!canStartTest({ seriesIsFree: test.series.isFree, testIsFreePreview: test.isFreePreview, hasEntitlement: !!entitlement, hasPass: pass, isStaff: isStaff(actor.role) })) {
     throw forbidden("Purchase this test series to unlock this test");
   }
 
@@ -290,11 +294,12 @@ export async function getTestIntro(actor: Actor, testId: string) {
   });
   if (!t) throw notFound("Test");
   const now = new Date();
-  const [ent, active] = await Promise.all([
+  const [ent, active, pass] = await Promise.all([
     prisma.entitlement.findFirst({ where: { userId: actor.id, seriesId: t.series.id, status: "ACTIVE", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, select: { id: true } }),
     prisma.testAttempt.findFirst({ where: { userId: actor.id, testId, status: "IN_PROGRESS", expiresAt: { gt: now } }, select: { id: true } }),
+    hasActivePass(actor.id, now),
   ]);
-  const allowed = canStartTest({ seriesIsFree: t.series.isFree, testIsFreePreview: t.isFreePreview, hasEntitlement: !!ent, isStaff: isStaff(actor.role) });
+  const allowed = canStartTest({ seriesIsFree: t.series.isFree, testIsFreePreview: t.isFreePreview, hasEntitlement: !!ent, hasPass: pass, isStaff: isStaff(actor.role) });
   return {
     id: t.id, title: t.title, instructions: t.instructions, durationMinutes: t.durationMinutes, totalMarks: Number(t.totalMarks), marksPerCorrect: Number(t.defaultMarks), negativePerWrong: Number(t.defaultNegative),
     questionCount: t._count.questions, sections: t.sections.map((s) => ({ name: s.name, questions: s._count.questions })), series: t.series, allowed, resumeAttemptId: active?.id ?? null,

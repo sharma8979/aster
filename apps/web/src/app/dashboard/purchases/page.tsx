@@ -24,7 +24,9 @@ export default async function PurchasesPage() {
           {rows.map((r) => (
             <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div>
-                <Link href={`/series/${r.seriesSlug}`} className="font-medium hover:underline">{r.seriesTitle}</Link>
+                {r.kind === "pass"
+                  ? <Link href="/pricing" className="font-medium hover:underline">{r.seriesTitle} <Badge tone="brand" className="ml-1">All-Access Pass</Badge></Link>
+                  : <Link href={`/series/${r.seriesSlug}`} className="font-medium hover:underline">{r.seriesTitle}</Link>}
                 <p className="text-xs text-muted">{r.createdAt.toLocaleDateString("en-IN", { dateStyle: "medium" })} · {r.receiptNo}</p>
               </div>
               <div className="flex items-center gap-3 text-sm">

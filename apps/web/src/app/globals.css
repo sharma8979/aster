@@ -4,6 +4,7 @@
 :root {
   --background: #f8fafc;
   --surface: #ffffff;
+  --surface-2: #f1f5f9;
   --foreground: #0f172a;
   --muted: #64748b;
   --border: #e2e8f0;
@@ -15,9 +16,30 @@
   --navy: #0b1220;
 }
 
+:root { color-scheme: light; }
+
+/* Dark theme: same tokens, new values. Chosen by <html data-theme="dark"> (set before paint, see layout.tsx). */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0f172a;
+  --surface: #172033;
+  --surface-2: #1e293b;
+  --foreground: #e2e8f0;
+  --muted: #94a3b8;
+  --border: #2d3a52;
+  --brand: #6366f1;
+  --brand-2: #818cf8;
+  --success: #22c55e;
+  --warning: #fbbf24;
+  --danger: #ef4444;
+  --navy: #070d19;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.3);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-border: var(--border);

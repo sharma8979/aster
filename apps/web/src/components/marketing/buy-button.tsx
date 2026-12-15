@@ -12,7 +12,7 @@ type RzpResponse = { razorpay_order_id: string; razorpay_payment_id: string; raz
 declare global { interface Window { Razorpay?: new (o: Record<string, unknown>) => { open(): void; on(ev: string, cb: (r: { error?: { description?: string } }) => void): void } } }
 
 /** Opens Razorpay Checkout for a paid series. Amount and order come from the server; the browser only relays the result for verification. */
-export function BuyButton({ seriesId, label, prefill }: { seriesId: string; label: string; prefill?: { name?: string | null; email?: string | null } }) {
+export function BuyButton({ seriesId, planId, label, prefill, className }: { seriesId?: string; planId?: string; label: string; prefill?: { name?: string | null; email?: string | null }; className?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
@@ -22,7 +22,7 @@ export function BuyButton({ seriesId, label, prefill }: { seriesId: string; labe
     setBusy(true);
     let checkout: Checkout;
     try {
-      checkout = await api<Checkout>("POST", `/api/series/${seriesId}/checkout`);
+      checkout = await api<Checkout>("POST", planId ? `/api/plans/${planId}/checkout` : `/api/series/${seriesId}/checkout`);
     } catch (e) {
       setBusy(false);
       if (e instanceof ApiError && e.status === 409) { toast.info(e.message); router.refresh(); return; }
@@ -36,8 +36,8 @@ export function BuyButton({ seriesId, label, prefill }: { seriesId: string; labe
       handler: async (r: RzpResponse) => {
         try {
           await api("POST", "/api/payments/verify", r);
-          toast.success("Payment successful - your series is unlocked");
-          router.refresh();
+          toast.success(planId ? "Payment successful - your All-Access Pass is active" : "Payment successful - your series is unlocked");
+          if (planId) router.push("/dashboard/purchases"); else router.refresh();
         } catch (e) {
           // The webhook can still complete the purchase even if this call fails; tell the user honestly.
           toast.error(`${describeError(e)}. If you were charged, access appears within a minute - check My purchases.`);
@@ -53,7 +53,7 @@ export function BuyButton({ seriesId, label, prefill }: { seriesId: string; labe
   return (
     <>
       <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" onLoad={() => setReady(true)} />
-      <Button className="mt-3 w-full" onClick={buy} disabled={busy || !ready}>{busy ? "Processing…" : ready ? label : "Loading payment…"}</Button>
+      <Button className={className ?? "mt-3 w-full"} onClick={buy} disabled={busy || !ready}>{busy ? "Processing…" : ready ? label : "Loading payment…"}</Button>
     </>
   );
 }

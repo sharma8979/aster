@@ -5,8 +5,8 @@ import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, R
 // Reference categorical palette, slots 1-2 (validated order): blue, orange. Text stays in neutral inks.
 const BLUE = "#257de0";
 const ORANGE = "#f47230";
-const GRID = "#e2e8f0";
-const AXIS = "#64748b";
+const GRID = "var(--border)";
+const AXIS = "var(--muted)";
 const tick = { fontSize: 12, fill: AXIS };
 
 type Point = { n: number; date: string; test: string; percentage: number; accuracy: number };
@@ -36,8 +36,8 @@ export function TrendChart({ data }: { data: Point[] }) {
             <YAxis domain={[0, 100]} tick={tick} tickLine={false} axisLine={false} unit="%" width={44} />
             <Tooltip content={<TrendTooltip />} cursor={{ stroke: AXIS, strokeDasharray: "3 3" }} />
             <Legend verticalAlign="top" align="right" iconType="plainline" wrapperStyle={{ fontSize: 12, paddingBottom: 8 }} />
-            <Line type="monotone" name="Score %" dataKey="percentage" stroke={BLUE} strokeWidth={2} dot={{ r: 4, stroke: "#fff", strokeWidth: 2, fill: BLUE }} activeDot={{ r: 6 }} isAnimationActive={false} />
-            <Line type="monotone" name="Accuracy %" dataKey="accuracy" stroke={ORANGE} strokeWidth={2} strokeDasharray="5 3" dot={{ r: 4, stroke: "#fff", strokeWidth: 2, fill: ORANGE }} activeDot={{ r: 6 }} isAnimationActive={false} />
+            <Line type="monotone" name="Score %" dataKey="percentage" stroke={BLUE} strokeWidth={2} dot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2, fill: BLUE }} activeDot={{ r: 6 }} isAnimationActive={false} />
+            <Line type="monotone" name="Accuracy %" dataKey="accuracy" stroke={ORANGE} strokeWidth={2} strokeDasharray="5 3" dot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2, fill: ORANGE }} activeDot={{ r: 6 }} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -70,7 +70,7 @@ export function HBars({ data, unit = "%", max = 100, threshold, label }: { data:
             <CartesianGrid stroke={GRID} horizontal={false} />
             <XAxis type="number" domain={[0, max]} tick={tick} tickLine={false} axisLine={false} unit={unit} />
             <YAxis type="category" dataKey="name" tick={tick} tickLine={false} axisLine={false} width={110} />
-            <Tooltip content={<BarTooltip unit={unit} />} cursor={{ fill: "#f1f5f9" }} />
+            <Tooltip content={<BarTooltip unit={unit} />} cursor={{ fill: "var(--surface-2)" }} />
             {threshold && <ReferenceLine x={threshold.value} stroke={AXIS} strokeDasharray="4 3" label={{ value: threshold.label, position: "top", fontSize: 11, fill: AXIS }} />}
             <Bar dataKey="value" fill={BLUE} radius={[0, 4, 4, 0]} maxBarSize={22} isAnimationActive={false} />
           </BarChart>
@@ -91,7 +91,7 @@ export function DayBars({ data, unit = "", label, prefix = "" }: { data: { date:
             <CartesianGrid stroke={GRID} vertical={false} />
             <XAxis dataKey="date" tick={tick} tickLine={false} axisLine={{ stroke: GRID }} tickFormatter={(d: string) => d.slice(5)} interval={6} />
             <YAxis tick={tick} tickLine={false} axisLine={false} allowDecimals={false} width={48} />
-            <Tooltip cursor={{ fill: "#f1f5f9" }} formatter={(v) => [`${prefix}${Number(v).toLocaleString("en-IN")}${unit}`, label]} labelFormatter={(d) => String(d)} contentStyle={{ fontSize: 12, borderRadius: 8 }} />
+            <Tooltip cursor={{ fill: "var(--surface-2)" }} formatter={(v) => [`${prefix}${Number(v).toLocaleString("en-IN")}${unit}`, label]} labelFormatter={(d) => String(d)} contentStyle={{ fontSize: 12, borderRadius: 8, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--foreground)" }} />
             <Bar dataKey="value" fill={BLUE} radius={[3, 3, 0, 0]} maxBarSize={16} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>

@@ -18,7 +18,7 @@ type Answer = { selected: string[]; marked: boolean; visited: boolean };
 type SaveState = "saved" | "dirty" | "saving" | "offline";
 
 const STATUS_STYLE: Record<ResponseStatus, string> = {
-  NOT_VISITED: "bg-slate-200 text-slate-700",
+  NOT_VISITED: "bg-border text-foreground",
   NOT_ANSWERED: "bg-danger text-white",
   ANSWERED: "bg-success text-white",
   MARKED_FOR_REVIEW: "bg-purple-600 text-white",
@@ -61,7 +61,7 @@ function ExamTimer({ deadline, initialMs, onExpire }: { deadline: React.RefObjec
     return () => clearInterval(id);
   }, [deadline, onExpire]);
   return (
-    <div role="timer" aria-live="off" aria-label="Time remaining" className={cn("rounded-lg px-3 py-1.5 font-mono text-lg font-semibold tabular-nums", left <= 300_000 ? "bg-danger/10 text-danger" : "bg-slate-100 text-foreground")}>
+    <div role="timer" aria-live="off" aria-label="Time remaining" className={cn("rounded-lg px-3 py-1.5 font-mono text-lg font-semibold tabular-nums", left <= 300_000 ? "bg-danger/10 text-danger" : "bg-surface-2 text-foreground")}>
       {mmss(left)}
     </div>
   );
@@ -322,7 +322,7 @@ export function ExamClient({ payload }: { payload: ExamPayload }) {
           <nav aria-label="Sections" className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2">
             {groups.map((g) => (
               <button key={g.id ?? "none"} onClick={() => go(g.items[0])} aria-current={g === activeGroup ? "true" : undefined}
-                className={cn("whitespace-nowrap rounded-md px-3 py-1 text-sm", g === activeGroup ? "bg-brand text-white" : "text-muted hover:bg-slate-100")}>
+                className={cn("whitespace-nowrap rounded-md px-3 py-1 text-sm", g === activeGroup ? "bg-brand text-white" : "text-muted hover:bg-surface-2")}>
                 {g.name} <span className="text-xs opacity-80">({g.items.length})</span>
               </button>
             ))}
@@ -345,7 +345,7 @@ export function ExamClient({ payload }: { payload: ExamPayload }) {
               {current.options.map((o, i) => {
                 const checked = sel.includes(o.id);
                 return (
-                  <label key={o.id} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3 text-sm transition-colors", checked ? "border-brand bg-brand/5" : "border-border hover:bg-slate-50")}>
+                  <label key={o.id} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3 text-sm transition-colors", checked ? "border-brand bg-brand/5" : "border-border hover:bg-surface-2")}>
                     <input type={current.type === "MULTI_MCQ" ? "checkbox" : "radio"} name={`q-${current.id}`} checked={checked} onChange={() => choose(o.id)} className="mt-0.5 size-4 accent-[var(--brand)]" />
                     <span className="font-medium text-muted">{String.fromCharCode(65 + i)}.</span>
                     <span className="min-w-0 flex-1 whitespace-pre-wrap"><MathText text={o.text} />{o.imageUrl && <QuestionImage src={o.imageUrl} alt={`Option ${String.fromCharCode(65 + i)}`} className="mt-2 max-h-40 rounded" />}</span>

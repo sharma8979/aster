@@ -36,6 +36,7 @@ jobs:
       EXTRACTOR_SHARED_SECRET: ci-extractor-secret
       CRON_SECRET: ci-cron-secret
       STORAGE_DIR: .storage
+      MAIL_OUTBOX: file             # no SMTP in CI: mails land in .storage/outbox.jsonl for the smoke tests
       ALLOW_LOCAL_STORAGE: "true"   # the CI server runs in production mode without an S3 bucket
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
@@ -69,12 +70,17 @@ jobs:
           node scripts/smoke-docs.mjs
           node scripts/smoke-analytics.mjs
           node scripts/smoke-security.mjs
+          node scripts/smoke-adminflow.mjs
+          node scripts/smoke-account.mjs
+          node scripts/smoke-auth.mjs
+          node scripts/smoke-crawl.mjs
       - name: Payments smoke (local Razorpay stand-in)
         run: |
           pkill -f next-server || pkill -f "next start" || true
           RAZORPAY_KEY_ID=rzp_test_ci RAZORPAY_KEY_SECRET=ci_key_secret_123 RAZORPAY_WEBHOOK_SECRET=ci_wh_secret_123 RAZORPAY_API_BASE=http://localhost:4010 nohup npm run start > ../../web-pay.log 2>&1 &
           for _ in $(seq 1 60); do curl -fs http://localhost:3000/api/health && break; sleep 2; done
           RAZORPAY_KEY_ID=rzp_test_ci RAZORPAY_KEY_SECRET=ci_key_secret_123 RAZORPAY_WEBHOOK_SECRET=ci_wh_secret_123 RAZORPAY_API_BASE=http://localhost:4010 node scripts/smoke-pay.mjs
+          RAZORPAY_KEY_ID=rzp_test_ci RAZORPAY_KEY_SECRET=ci_key_secret_123 RAZORPAY_WEBHOOK_SECRET=ci_wh_secret_123 RAZORPAY_API_BASE=http://localhost:4010 node scripts/smoke-pass.mjs
       - name: Upload server logs on failure
         if: failure()
         uses: actions/upload-artifact@v4

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { registerSchema } from "@/lib/validation/auth";
 import { hashPassword } from "@/lib/auth/password";
+import { sendVerificationEmail } from "@/server/services/auth-tokens";
 import { rateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: Request) {
@@ -20,9 +21,12 @@ export async function POST(req: Request) {
   const { name, email, password } = parsed.data;
   try {
     // Role is NEVER taken from the request – public signup is always STUDENT.
-    await prisma.user.create({
+    const created = await prisma.user.create({
       data: { name, email, passwordHash: await hashPassword(password), role: "STUDENT" },
+      select: { id: true },
     });
+    // best effort: a mail failure must never block sign-up (the user can resend from Settings)
+    await sendVerificationEmail(created.id).catch((e) => console.error("[register] verification mail failed", e));
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       return NextResponse.json({ error: "An account with this email already exists" }, { status: 409 });

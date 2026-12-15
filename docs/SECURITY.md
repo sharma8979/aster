@@ -22,10 +22,8 @@
 ## Known limits / accepted risks (please read)
 
 * **CSP allows `'unsafe-inline'` scripts.** Next.js injects inline bootstrap scripts; a nonce-based policy would force all pages to render dynamically. Everything else in the policy is strict.
-* **`npm audit` (prod deps) reports 5 "high":**
-  * `zod` 3.x - memory exhaustion on *oversized constrained collections*. Mitigated: request bodies are capped at 1 MB and every array in our schemas has a `.max()`. Upgrading to zod 4 is a breaking change; schedule it as a separate task.
-  * `prisma` → `@prisma/config` → `effect`, `deepmerge-ts` - these are used by the Prisma **CLI** (migrate/generate) at build time, not by the running server. Run `prisma` only in trusted CI/build stages.
-* **No password reset / e-mail verification / 2FA yet.** Registration does not verify the e-mail address. Add these before opening sign-ups to the public (needs an e-mail provider).
+* **`npm audit` (prod deps) reports 0 vulnerabilities.** zod was upgraded to 4.x, and `package.json` `overrides` pin `effect` and `deepmerge-ts` (used by the Prisma CLI) to patched versions. Re-run `npm audit` before each release; if Prisma pins older versions again, the overrides can be removed once Prisma ships the fix.
+* **Password reset and e-mail verification exist; 2FA does not.** Reset/verify links are one-time, expire (1 h / 24 h), and only a SHA-256 of the token is stored. A password change or reset signs the user out everywhere (`User.sessionVersion`), and suspending a user ends their session at once. Mail is sent through `SMTP_*` (see `.env.example`); without `SMTP_HOST` in production the mail is **not delivered**, so set it before launch. Registration does not *require* a verified address yet.
 * **Rate limits fail open** if Redis is down (availability over lock-out); logins are still hashed with bcrypt. Run Redis with persistence/monitoring in production.
 * **Browser end-to-end tests are not included.** Behaviour is covered by HTTP-level smoke suites against the real server; the exam timer/palette UI has been rendered server-side only. Do a manual pass (or add Playwright) before launch.
 * Scanned-PDF OCR, diagrams in extracted PDFs and GST invoices are out of scope (see EXTRACTION.md / PAYMENTS.md).

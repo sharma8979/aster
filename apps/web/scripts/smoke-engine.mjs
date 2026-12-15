@@ -10,7 +10,7 @@ try { process.loadEnvFile(new URL("../.env", import.meta.url)); } catch { /* CI 
 const BASE = "http://localhost:3000";
 const prisma = new PrismaClient();
 let pass = 0, fail = 0;
-const check = (name, cond, extra = "") => { cond ? pass++ : fail++; console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${!cond && extra ? `  → ${extra}` : ""}`); };
+const check = (name, cond, extra = "") => { if (cond) pass++; else fail++; console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${!cond && extra ? `  → ${extra}` : ""}`); };
 const section = (t) => console.log(`\n== ${t}`);
 
 class Client {

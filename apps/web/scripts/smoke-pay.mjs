@@ -19,7 +19,7 @@ if (!KEY_ID || !KEY_SECRET || !WH_SECRET || process.env.RAZORPAY_API_BASE !== "h
 }
 const prisma = new PrismaClient();
 let pass = 0, fail = 0;
-const check = (name, cond, extra = "") => { cond ? pass++ : fail++; console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${!cond && extra ? `  -> ${extra}` : ""}`); };
+const check = (name, cond, extra = "") => { if (cond) pass++; else fail++; console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${!cond && extra ? `  -> ${extra}` : ""}`); };
 const section = (t) => console.log(`\n== ${t}`);
 const denied = (r) => r.code === 401 || r.code === 403;
 const hmac = (secret, data) => createHmac("sha256", secret).update(data).digest("hex");
@@ -244,9 +244,14 @@ async function main() {
   check("receipt page renders for the buyer", receipt.code === 200 && /Payment receipt/.test(receipt.text) && /SmokePay paid/.test(receipt.text), String(receipt.code));
   check("another student gets 404 for my receipt", (await b.req("GET", `/receipts/${rc}`)).code === 404);
   check("anonymous receipt request is redirected", (await anon.req("GET", `/receipts/${rc}`)).code >= 300);
-  const ap = await admin.req("GET", "/admin/payments");
-  check("admin payments page renders with revenue stats", ap.code === 200 && /Net revenue/.test(ap.text), String(ap.code));
-  check("admin payments API lists payments", (await admin.req("GET", "/api/admin/payments")).json?.items?.length > 0);
+  const ap = await sup.req("GET", "/admin/payments");
+  check("super admin payments page renders with revenue stats", ap.code === 200 && /Net revenue/.test(ap.text), String(ap.code));
+  check("super admin payments API lists payments", (await sup.req("GET", "/api/admin/payments")).json?.items?.length > 0);
+  const adp = await admin.req("GET", "/admin/payments");
+  check("plain admin cannot open payments page", adp.code !== 200 || !/Net revenue/.test(adp.text), String(adp.code));
+  check("plain admin cannot list payments", denied(await admin.req("GET", "/api/admin/payments")));
+  const aho = await admin.req("GET", "/admin");
+  check("plain admin overview hides revenue", aho.code === 200 && !/Total revenue/.test(aho.text) && !/Recent transactions/.test(aho.text));
   check("student cannot list payments", denied(await a.req("GET", "/api/admin/payments")));
   const series = await a.req("GET", `/series/${ids.paidSlug}`);
   check("series page never contains the key secret", !series.text.includes(KEY_SECRET) && !series.text.includes(WH_SECRET));

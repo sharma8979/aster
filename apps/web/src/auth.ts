@@ -8,6 +8,22 @@ import { rateLimit } from "@/lib/rate-limit";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
+  callbacks: {
+    ...authConfig.callbacks,
+    // Runs on Node (not in the edge proxy): ends sessions after a password change, suspension or deletion.
+    async jwt({ token, user }) {
+      if (user) {
+        token.id = user.id as string;
+        token.role = user.role;
+        token.sv = user.sessionVersion ?? 0;
+        return token;
+      }
+      const row = await prisma.user.findUnique({ where: { id: token.id }, select: { status: true, sessionVersion: true, role: true } });
+      if (!row || row.status !== "ACTIVE" || row.sessionVersion !== (token.sv ?? 0)) return null;
+      token.role = row.role; // role changes by a super admin apply without a new login
+      return token;
+    },
+  },
   providers: [
     Credentials({
       async authorize(raw) {
@@ -22,7 +38,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!user?.passwordHash || user.status !== "ACTIVE") return null;
         if (!(await verifyPassword(password, user.passwordHash))) return null;
 
-        return { id: user.id, email: user.email, name: user.name, role: user.role };
+        return { id: user.id, email: user.email, name: user.name, role: user.role, sessionVersion: user.sessionVersion };
       },
     }),
   ],
