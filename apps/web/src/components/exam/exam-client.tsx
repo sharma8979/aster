@@ -10,6 +10,7 @@ import { ApiError, api, describeError } from "@/lib/api/client";
 import type { ExamPayload, SaveUpdate } from "@/lib/exam-types";
 import { monoNow } from "@/lib/mono-clock";
 import { deriveStatus, isMarked, isVisited, type ResponseStatus } from "@/lib/palette";
+import { MathText } from "@/components/math-text";
 import { QuestionImage } from "@/components/exam/question-image";
 import { cn } from "@/lib/utils";
 
@@ -336,7 +337,7 @@ export function ExamClient({ payload }: { payload: ExamPayload }) {
             <p className="text-xs"><span className="rounded bg-success/10 px-2 py-0.5 font-medium text-success">+{current.marks}</span>{" "}<span className="rounded bg-danger/10 px-2 py-0.5 font-medium text-danger">−{current.negativeMarks}</span></p>
           </div>
           <div className="flex-1 px-5 py-5" key={current.id}>
-            <p className="whitespace-pre-wrap text-base leading-relaxed">{current.statement}</p>
+            <p className="whitespace-pre-wrap text-base leading-relaxed"><MathText text={current.statement} /></p>
             {current.imageUrl && <QuestionImage src={current.imageUrl} alt="Question diagram" className="mt-4 max-h-72 rounded-lg border border-border" />}
             {current.type === "MULTI_MCQ" && <p className="mt-3 text-xs font-medium text-brand">Select all correct options</p>}
             <fieldset className="mt-5 space-y-2.5">
@@ -347,7 +348,7 @@ export function ExamClient({ payload }: { payload: ExamPayload }) {
                   <label key={o.id} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3 text-sm transition-colors", checked ? "border-brand bg-brand/5" : "border-border hover:bg-slate-50")}>
                     <input type={current.type === "MULTI_MCQ" ? "checkbox" : "radio"} name={`q-${current.id}`} checked={checked} onChange={() => choose(o.id)} className="mt-0.5 size-4 accent-[var(--brand)]" />
                     <span className="font-medium text-muted">{String.fromCharCode(65 + i)}.</span>
-                    <span className="min-w-0 flex-1 whitespace-pre-wrap">{o.text}{o.imageUrl && <QuestionImage src={o.imageUrl} alt={`Option ${String.fromCharCode(65 + i)}`} className="mt-2 max-h-40 rounded" />}</span>
+                    <span className="min-w-0 flex-1 whitespace-pre-wrap"><MathText text={o.text} />{o.imageUrl && <QuestionImage src={o.imageUrl} alt={`Option ${String.fromCharCode(65 + i)}`} className="mt-2 max-h-40 rounded" />}</span>
                   </label>
                 );
               })}

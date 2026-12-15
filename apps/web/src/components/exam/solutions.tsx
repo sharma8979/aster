@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, X, Minus, Flag } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { MathText } from "@/components/math-text";
 import { QuestionImage } from "@/components/exam/question-image";
 import { cn } from "@/lib/utils";
 
@@ -47,21 +48,21 @@ export function Solutions({ items }: { items: Solution[] }) {
                   {k === "unattempted" && <Badge><Minus className="mr-1 size-3" />Unattempted 0</Badge>}
                 </div>
               </div>
-              <p className="mt-3 whitespace-pre-wrap">{s.statement}</p>
+              <p className="mt-3 whitespace-pre-wrap"><MathText text={s.statement} /></p>
               {s.imageUrl && <QuestionImage src={s.imageUrl} alt="Question diagram" className="mt-3 max-h-64 rounded-lg border border-border" />}
               <ul className="mt-4 space-y-2">
                 {s.options.map((o, i) => (
                   <li key={o.id} className={cn("flex items-start gap-3 rounded-lg border px-3 py-2 text-sm",
                     o.isCorrect ? "border-success bg-success/10" : o.selected ? "border-danger bg-danger/10" : "border-border")}>
                     <span className="font-medium text-muted">{String.fromCharCode(65 + i)}.</span>
-                    <span className="flex-1 whitespace-pre-wrap">{o.text}</span>
+                    <span className="flex-1 whitespace-pre-wrap"><MathText text={o.text} /></span>
                     {o.isCorrect && <span className="flex items-center gap-1 text-xs font-medium text-success"><Check className="size-3.5" />Correct answer</span>}
                     {o.selected && !o.isCorrect && <span className="text-xs font-medium text-danger">Your answer</span>}
                     {o.selected && o.isCorrect && <span className="text-xs font-medium text-success">Your answer</span>}
                   </li>
                 ))}
               </ul>
-              {s.explanation && (<div className="mt-4 rounded-lg bg-slate-50 p-3 text-sm"><p className="font-medium">Explanation</p><p className="mt-1 whitespace-pre-wrap text-muted">{s.explanation}</p></div>)}
+              {s.explanation && (<div className="mt-4 rounded-lg bg-slate-50 p-3 text-sm"><p className="font-medium">Explanation</p><p className="mt-1 whitespace-pre-wrap text-muted"><MathText text={s.explanation} /></p></div>)}
             </li>
           );
         })}

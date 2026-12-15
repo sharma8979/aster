@@ -54,7 +54,7 @@ async function setup() {
 
   const mkQ = async (n, type, correct) => prisma.question.create({
     data: {
-      type, statement: `SmokeEng question ${n}?`, subject: "SmokeEng", topic: `T${n}`, status: "APPROVED", contentHash: `smokeeng-${stamp}-${n}`, explanation: `EXPL-SECRET-${n}`,
+      type, statement: `SmokeEng question ${n}?`, subject: "SmokeEng", topic: `T${n}`, status: "APPROVED", contentHash: `smokeeng-${stamp}-${n}`, explanation: n === 1 ? "EXPL-SECRET-1 because $6\\times 7=42$" : `EXPL-SECRET-${n}`,
       options: { create: ["A", "B", "C", "D"].map((l, i) => ({ label: l, text: `Q${n}-${l}`, isCorrect: correct.includes(i), sortOrder: i })) },
     },
     include: { options: true },
@@ -191,6 +191,7 @@ async function main() {
   check("per-question correctness persisted", persisted.isCorrect === false && Number(persisted.marksAwarded) === -0.5);
   const resPage = await a.req("GET", `/attempt/${attemptId}/result`);
   check("result page renders after submit", resPage.code === 200 && /3\.5/.test(resPage.text), String(resPage.code));
+  check("LaTeX in a question renders as KaTeX on the result page", /class="katex"/.test(resPage.text) && !/\$6\\times 7=42\$/.test(resPage.text));
   check("finished attempt page redirects to result", (await a.req("GET", `/attempt/${attemptId}`)).code >= 300);
   check("other student cannot view result page", (await b.req("GET", `/attempt/${attemptId}/result`)).code === 404);
   check("repeat submit is idempotent", (await a.req("POST", `/api/attempts/${attemptId}/submit`)).json.status === "SUBMITTED");

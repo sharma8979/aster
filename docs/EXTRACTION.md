@@ -26,7 +26,7 @@ import re-validates every question server-side. The parser **never guesses an an
 | PDF (scanned) | PaddleOCR (optional) | Build the extractor with `--build-arg WITH_OCR=true` (≈1 GB). Without it, scanned pages are reported, not silently dropped. OCR'd questions get an extra issue and lower confidence. |
 | DOCX | python-docx | Same text layout rules as PDF. |
 
-Known limits: diagrams/images inside questions are not extracted; math is kept as plain text; tables in PDFs are not
+Known limits: diagrams/images inside questions are not extracted; math written as `$...$` LaTeX is rendered with KaTeX in the exam and solutions (formulas embedded in a PDF arrive as whatever plain text the PDF holds); tables in PDFs are not
 reconstructed. These cases surface as low confidence/issues in the review screen.
 
 ## Confidence & issues
