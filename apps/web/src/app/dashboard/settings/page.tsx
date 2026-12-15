@@ -3,13 +3,17 @@ import { ThemeSelect } from "@/components/account/theme-select";
 import { ResendVerification } from "@/components/account/resend-verification";
 import { Badge } from "@/components/ui/badge";
 import { requireRole } from "@/lib/auth/guards";
+import { EmailOtpToggle } from "@/components/account/email-otp-toggle";
+import { mailDeliverable } from "@/lib/mailer";
+import { TwoFactorPanel } from "@/components/account/two-factor";
+import { twoFactorStatus } from "@/server/services/two-factor";
 import { getAccount } from "@/server/services/account";
 
 export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const user = await requireRole("STUDENT");
-  const a = await getAccount(user.id);
+  const [a, tf] = await Promise.all([getAccount(user.id), twoFactorStatus(user.id)]);
   return (
     <main className="mx-auto max-w-2xl space-y-6 p-6 lg:p-10">
       <div>
@@ -32,6 +36,12 @@ export default async function SettingsPage() {
       </SectionCard>
       <SectionCard title="Password" description="Use a password you don't use anywhere else.">
         {a.hasPassword ? <PasswordForm /> : <p className="text-sm text-muted">This account signs in without a password.</p>}
+      </SectionCard>
+      <SectionCard title="Two-factor authentication" description="Protect your account with a code from your phone, even if your password leaks.">
+        <TwoFactorPanel enabled={tf.enabled} recoveryLeft={tf.recoveryCodesLeft} hasPassword={a.hasPassword} />
+      </SectionCard>
+      <SectionCard title="Email code at sign-in" description="A one-time code sent to your inbox, as an extra step after your password.">
+        {a.hasPassword ? <EmailOtpToggle enabled={a.emailOtpLogin} authenticatorOn={a.twoFactorEnabled} canEnable={!!a.emailVerified && !a.signupOtpPending && mailDeliverable()} reason={!mailDeliverable() ? "Email is not set up on this server yet." : "Verify your email address first (see Account above)."} /> : <p className="text-sm text-muted">This account signs in without a password.</p>}
       </SectionCard>
     </main>
   );

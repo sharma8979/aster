@@ -5,6 +5,7 @@ import { useTransition, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
+import { CodeStep, type CodeStepInfo } from "@/components/auth/code-step";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldError, Input, Label } from "@/components/ui/input";
@@ -15,6 +16,7 @@ import { loginAction } from "@/server/auth-actions";
 export default function LoginPage() {
   const [pending, start] = useTransition();
   const [formError, setFormError] = useState<string>();
+  const [step, setStep] = useState<CodeStepInfo>();
   const {
     register,
     handleSubmit,
@@ -25,6 +27,10 @@ export default function LoginPage() {
     start(async () => {
       setFormError(undefined);
       const res = await loginAction(values);
+      if (res?.needsCode) {
+        setStep({ email: values.email, password: values.password, method: res.method ?? "totp", signup: res.signup });
+        return;
+      }
       if (res?.error) {
         setFormError(res.error);
         toast.error(res.error);
@@ -32,6 +38,7 @@ export default function LoginPage() {
     }),
   );
 
+  if (step) return <CodeStep info={step} onBack={() => setStep(undefined)} />;
   return (
     <Card>
       <CardHeader>

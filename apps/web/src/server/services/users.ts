@@ -9,7 +9,7 @@ import type { AppRole } from "@/lib/auth/rbac";
 
 type Actor = { id: string; role: AppRole };
 
-const safe = { id: true, email: true, name: true, role: true, status: true, createdAt: true } as const;
+const safe = { twoFactorEnabled: true, id: true, email: true, name: true, role: true, status: true, createdAt: true } as const;
 
 export async function listUsers(p: { page: number; pageSize: number; q?: string; role?: AppRole; status?: "ACTIVE" | "SUSPENDED" }) {
   const where: Prisma.UserWhereInput = {

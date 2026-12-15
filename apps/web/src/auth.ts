@@ -4,6 +4,7 @@ import { authConfig } from "@/auth.config";
 import { prisma } from "@/lib/db/prisma";
 import { verifyPassword } from "@/lib/auth/password";
 import { loginSchema } from "@/lib/validation/auth";
+import { checkSecondStep } from "@/server/services/two-factor";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -29,7 +30,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(raw) {
         const parsed = loginSchema.safeParse(raw);
         if (!parsed.success) return null;
-        const { email, password } = parsed.data;
+        const { email, password, code } = parsed.data;
 
         // Brute-force guard: 10 attempts / 15 min / email
         if (!(await rateLimit(`login:${email}`, 10, 15 * 60_000)).ok) return null;
@@ -37,6 +38,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const user = await prisma.user.findUnique({ where: { email } });
         if (!user?.passwordHash || user.status !== "ACTIVE") return null;
         if (!(await verifyPassword(password, user.passwordHash))) return null;
+        // second step (authenticator, emailed sign-up code or emailed sign-in code): the password alone never signs in such accounts
+        if (!(await checkSecondStep(user, code ?? ""))) return null;
 
         return { id: user.id, email: user.email, name: user.name, role: user.role, sessionVersion: user.sessionVersion };
       },

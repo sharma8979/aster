@@ -109,7 +109,7 @@ async function main() {
   const old = await prisma.user.findUnique({ where: { email: REG } }); if (old) await prisma.user.delete({ where: { id: old.id } });
   const reg = await anon.req("POST", "/api/auth/register", { name: "Reg Test", email: REG, password: "Passw0rdX" });
   check("registered", reg.code === 201, String(reg.code));
-  check("verification mail queued on sign-up", (await mailsTo(REG)).some((m) => m.subject.includes("Verify")));
+  check("new account is pending its emailed sign-up code (sent at the first sign-in step)", (await prisma.user.findUnique({ where: { email: REG } }))?.signupOtpPending === true);
   await prisma.user.deleteMany({ where: { email: REG } });
 
   console.log("\n== Suspended users are signed out");

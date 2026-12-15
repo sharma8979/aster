@@ -34,6 +34,7 @@ foreach ($pattern in "rl:register:*", "rl:login:smoke-*") {
 "== Auth & RBAC"
 Check "anonymous -> 401" ((Api GET "/api/admin/categories" $null $null).Code -eq 401)
 $null = Api POST "/api/auth/register" @{ name = "Smoke Student"; email = "smoke-student@example.com"; password = "Passw0rdX" } $null
+node "$PSScriptRoot/verify-user.mjs" smoke-student@example.com | Out-Null   # new sign-ups must confirm an emailed code first
 $st = Login "smoke-student@example.com" "Passw0rdX"
 Check "student -> 403/401 on admin API" ((Api GET "/api/admin/categories" $null $st).Code -in 401, 403)
 

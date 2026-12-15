@@ -1,10 +1,11 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
+import { CodeStep, type CodeStepInfo } from "@/components/auth/code-step";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FieldError, Input, Label } from "@/components/ui/input";
@@ -14,6 +15,7 @@ import { loginAction } from "@/server/auth-actions";
 
 export default function RegisterPage() {
   const [pending, start] = useTransition();
+  const [step, setStep] = useState<CodeStepInfo>();
   const {
     register,
     handleSubmit,
@@ -35,10 +37,13 @@ export default function RegisterPage() {
         return;
       }
       toast.success("Account created");
-      await loginAction({ email: values.email, password: values.password });
+      const login = await loginAction({ email: values.email, password: values.password });
+      // new accounts get a 6-digit code by email before they can continue
+      if (login?.needsCode) setStep({ email: values.email, password: values.password, method: login.method ?? "email", signup: login.signup });
     }),
   );
 
+  if (step) return <CodeStep info={step} onBack={() => setStep(undefined)} />;
   return (
     <Card>
       <CardHeader>

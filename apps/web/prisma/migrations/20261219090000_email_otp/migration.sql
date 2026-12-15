@@ -1,0 +1,4 @@
+ALTER TABLE "users"
+  ADD COLUMN "signupOtpPending" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "emailOtpLogin" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "auth_tokens" ADD COLUMN "attempts" INTEGER NOT NULL DEFAULT 0;

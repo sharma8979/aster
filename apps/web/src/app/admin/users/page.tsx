@@ -42,11 +42,12 @@ export default async function UsersAdminPage({ searchParams }: PageProps<"/admin
             const canAct = !isMe && (superAdmin || u.role === "STUDENT");
             return (
               <tr key={u.id}>
-                <Td><p className="font-medium">{u.name ?? "—"} {isMe && <Badge tone="brand">you</Badge>}</p><p className="text-xs text-muted">{u.email}</p></Td>
+                <Td><p className="font-medium">{u.name ?? "—"} {isMe && <Badge tone="brand">you</Badge>} {u.twoFactorEnabled && <Badge tone="success">2FA</Badge>}</p><p className="text-xs text-muted">{u.email}</p></Td>
                 <Td>{superAdmin && !isMe ? <RoleSelect userId={u.id} role={u.role} /> : <Badge tone={u.role === "STUDENT" ? "neutral" : "brand"}>{u.role}</Badge>}</Td>
                 <Td><StatusBadge status={u.status} /></Td>
                 <Td className="text-muted">{fmt(u.createdAt)}</Td>
-                <Td><div className="flex justify-end">
+                <Td><div className="flex justify-end gap-2">
+                  {superAdmin && !isMe && u.twoFactorEnabled && <ActionButton label="Reset 2FA" method="POST" url={`/api/admin/users/${u.id}/2fa-reset`} confirm={`Switch off two-factor for ${u.email}? They will be signed out and can set it up again after signing in with their password.`} success="Two-factor reset" />}
                   {canAct && (u.status === "ACTIVE"
                     ? <ActionButton label="Suspend" method="PATCH" url={`/api/admin/users/${u.id}`} body={{ status: "SUSPENDED" }} variant="danger" confirm={`Suspend ${u.email}? They will no longer be able to sign in.`} success="User suspended" />
                     : <ActionButton label="Reactivate" method="PATCH" url={`/api/admin/users/${u.id}`} body={{ status: "ACTIVE" }} success="User reactivated" />)}

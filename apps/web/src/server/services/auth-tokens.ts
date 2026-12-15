@@ -52,7 +52,7 @@ export async function resetPassword(token: string, newPassword: string) {
   const passwordHash = await hashPassword(newPassword);
   await prisma.$transaction(async (tx) => {
     // sessionVersion bump signs the user out everywhere
-    await tx.user.update({ where: { id: userId }, data: { passwordHash, sessionVersion: { increment: 1 } } });
+    await tx.user.update({ where: { id: userId }, data: { passwordHash, sessionVersion: { increment: 1 }, signupOtpPending: false } });
     await tx.authToken.deleteMany({ where: { userId, type: "PASSWORD_RESET" } });
     await audit(userId, "account.password_reset", "User", userId, undefined, tx);
   });
@@ -74,7 +74,7 @@ export async function verifyEmail(token: string) {
   const userId = await consume(token, "EMAIL_VERIFY");
   if (!userId) throw badRequest("This verification link is invalid or has expired.");
   await prisma.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: userId }, data: { emailVerified: new Date() } });
+    await tx.user.update({ where: { id: userId }, data: { emailVerified: new Date(), signupOtpPending: false } });
     await audit(userId, "account.email_verified", "User", userId, undefined, tx);
   });
 }

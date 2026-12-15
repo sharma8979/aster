@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { registerSchema } from "@/lib/validation/auth";
 import { hashPassword } from "@/lib/auth/password";
+import { mailDeliverable } from "@/lib/mailer";
 import { sendVerificationEmail } from "@/server/services/auth-tokens";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -21,18 +22,20 @@ export async function POST(req: Request) {
   const { name, email, password } = parsed.data;
   try {
     // Role is NEVER taken from the request – public signup is always STUDENT.
+    // New accounts must confirm an emailed 6-digit code at their first sign-in. Only when email can be delivered,
+    // otherwise nobody could ever finish signing up.
+    const otp = mailDeliverable();
     const created = await prisma.user.create({
-      data: { name, email, passwordHash: await hashPassword(password), role: "STUDENT" },
+      data: { name, email, passwordHash: await hashPassword(password), role: "STUDENT", signupOtpPending: otp },
       select: { id: true },
     });
-    // best effort: a mail failure must never block sign-up (the user can resend from Settings)
-    await sendVerificationEmail(created.id).catch((e) => console.error("[register] verification mail failed", e));
+    if (!otp) await sendVerificationEmail(created.id).catch((e) => console.error("[register] verification mail failed", e));
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       return NextResponse.json({ error: "An account with this email already exists" }, { status: 409 });
     }
     throw e;
   }
-  return NextResponse.json({ ok: true }, { status: 201 });
+  return NextResponse.json({ ok: true, otpRequired: mailDeliverable() }, { status: 201 });
 }
 

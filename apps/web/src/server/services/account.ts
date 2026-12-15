@@ -9,7 +9,7 @@ import type { PasswordChange, ProfileUpdate } from "@/lib/validation/account";
 export async function getAccount(userId: string) {
   const u = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, name: true, phone: true, role: true, createdAt: true, passwordHash: true, emailVerified: true },
+    select: { id: true, email: true, name: true, phone: true, role: true, createdAt: true, passwordHash: true, emailVerified: true, emailOtpLogin: true, twoFactorEnabled: true, signupOtpPending: true },
   });
   if (!u) throw notFound("Account");
   const { passwordHash, ...rest } = u;

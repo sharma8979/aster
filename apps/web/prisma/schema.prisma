@@ -117,6 +117,17 @@ model User {
   status        UserStatus @default(ACTIVE)
   /// Bumped on password change/reset: every session signed in before that stops working.
   sessionVersion Int       @default(0)
+  /// Two-factor sign-in (TOTP). The secret is AES-GCM encrypted; while !twoFactorEnabled it is a pending, unconfirmed setup.
+  twoFactorEnabled  Boolean  @default(false)
+  twoFactorSecret   String?
+  /// Last accepted 30-second step: stops a code being used twice.
+  twoFactorLastStep Int?
+  /// SHA-256 hashes of unused one-time recovery codes.
+  twoFactorRecovery String[] @default([])
+  /// New sign-ups must enter an emailed 6-digit code before their first sign-in (proves they own the address).
+  signupOtpPending  Boolean  @default(false)
+  /// Optional: ask for an emailed 6-digit code at every sign-in (ignored when authenticator two-factor is on).
+  emailOtpLogin     Boolean  @default(false)
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
@@ -673,6 +684,8 @@ model AuthToken {
   tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
+  /// Wrong guesses so far (6-digit email codes are locked after 5).
+  attempts  Int       @default(0)
   createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

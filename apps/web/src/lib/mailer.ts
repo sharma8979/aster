@@ -7,6 +7,9 @@ export type Mail = { to: string; subject: string; text: string };
 
 export const mailConfigured = () => !!process.env.SMTP_HOST;
 
+/** Can a code actually reach a person? False in production without SMTP: features that depend on email must then stay off. */
+export const mailDeliverable = () => mailConfigured() || process.env.NODE_ENV !== "production" || process.env.MAIL_OUTBOX === "file";
+
 /**
  * Sends through SMTP when SMTP_HOST is set. Without it (local dev) the message is written to
  * <STORAGE_DIR>/outbox.jsonl and the console instead, so password-reset links can be followed by hand.
