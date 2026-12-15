@@ -1,0 +1,66 @@
+﻿"use client";
+
+import Link from "next/link";
+import { useTransition, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FieldError, Input, Label } from "@/components/ui/input";
+import { loginSchema, type LoginInput } from "@/lib/validation/auth";
+import { loginAction } from "@/server/auth-actions";
+
+export default function LoginPage() {
+  const [pending, start] = useTransition();
+  const [formError, setFormError] = useState<string>();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<LoginInput>({ resolver: zodResolver(loginSchema) });
+
+  const onSubmit = handleSubmit((values) =>
+    start(async () => {
+      setFormError(undefined);
+      const res = await loginAction(values);
+      if (res?.error) {
+        setFormError(res.error);
+        toast.error(res.error);
+      }
+    }),
+  );
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-xl">Welcome back</CardTitle>
+        <p className="text-sm text-muted">Sign in to continue your preparation.</p>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          <div className="space-y-1.5">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" autoComplete="email" aria-invalid={!!errors.email} {...register("email")} />
+            <FieldError message={errors.email?.message} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="password">Password</Label>
+            <Input id="password" type="password" autoComplete="current-password" aria-invalid={!!errors.password} {...register("password")} />
+            <FieldError message={errors.password?.message} />
+          </div>
+          <FieldError message={formError} />
+          <Button type="submit" className="w-full" disabled={pending}>
+            {pending ? "Signing in…" : "Sign in"}
+          </Button>
+        </form>
+        <p className="mt-4 text-center text-sm text-muted">
+          New here?{" "}
+          <Link href="/register" className="font-medium text-brand hover:underline">
+            Create an account
+          </Link>
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
