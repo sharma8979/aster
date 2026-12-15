@@ -8,7 +8,7 @@ Architecture, data model and roadmap: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 
 ## Status
 
-Phases 1-5 complete: schema, auth + roles, catalogue and admin screens, the timed exam engine with results and solutions (LaTeX supported), and the document-extraction pipeline with admin review. Phases 6-9 (payments, analytics, hardening, deployment) are on the roadmap - see docs/ARCHITECTURE.md.
+All 9 phases are implemented: schema, auth + roles, catalogue and admin screens, the timed exam engine with results and solutions (LaTeX supported), document extraction with admin review, Razorpay payments with receipts and refunds, student/admin analytics, security hardening, and Docker/CI/deployment. Docs: docs/ARCHITECTURE.md, API.md, EXTRACTION.md, PAYMENTS.md, SECURITY.md, DEPLOYMENT.md.
 
 ## Run locally
 

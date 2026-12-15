@@ -81,7 +81,7 @@ TestMaster/
 | 6 | Razorpay orders, verify, webhooks, entitlements, receipts, refunds ([docs/PAYMENTS.md](PAYMENTS.md)) | **Done** |
 | 7 | Analytics dashboards (Recharts) + rule-based recommendations: `/dashboard/analytics` (trend, subjects, weak/strong topics, next steps) and `/admin/analytics` (30-day activity, revenue, hardest questions) | **Done** |
 | 8 | Security hardening (CSP/headers, origin checks, body caps), 75 unit tests, 5 HTTP smoke suites ([docs/SECURITY.md](SECURITY.md)) | **Done** |
-| 9 | Dockerfiles, GitHub Actions, deployment, monitoring | |
+| 9 | Dockerfiles, compose, GitHub Actions CI/CD, production env validation, deployment guide ([docs/DEPLOYMENT.md](DEPLOYMENT.md)) | **Done** |
 
 ## 5. Run locally
 

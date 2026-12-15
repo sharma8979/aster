@@ -24,6 +24,9 @@ const nextConfig: NextConfig = {
   // (session + DB), so opting in route-by-route later is cheaper than wrapping
   // everything in <Suspense> now. See docs/ARCHITECTURE.md.
   poweredByHeader: false,
+  // Self-contained server bundle for the Docker image (set by the Dockerfile; kept off locally because
+  // Windows needs symlink rights to build it).
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   turbopack: {
     rules: {
       "*.css": {

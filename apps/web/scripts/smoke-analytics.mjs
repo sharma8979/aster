@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import Redis from "ioredis";
 
-process.loadEnvFile(new URL("../.env", import.meta.url));
+try { process.loadEnvFile(new URL("../.env", import.meta.url)); } catch { /* CI provides env directly */ }
 const BASE = process.env.SMOKE_BASE ?? "http://localhost:3000";
 const prisma = new PrismaClient();
 let pass = 0, fail = 0;

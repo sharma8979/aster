@@ -1,0 +1,19 @@
+name: Sweep expired attempts
+# Safety net: finalises exam attempts whose time ran out while the student was offline.
+# Needs repository secrets APP_URL (e.g. https://your-domain.com) and CRON_SECRET (same value as the app).
+on:
+  schedule: [{ cron: "*/10 * * * *" }]
+  workflow_dispatch:
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    env: { APP_URL: "${{ secrets.APP_URL }}", CRON_SECRET: "${{ secrets.CRON_SECRET }}" }
+    steps:
+      - name: Call the sweeper
+        if: ${{ env.APP_URL != '' && env.CRON_SECRET != '' }}
+        run: |
+          curl -fsS -X POST -H "x-cron-secret: $CRON_SECRET" "$APP_URL/api/internal/sweep-attempts"
+      - name: Not configured
+        if: ${{ env.APP_URL == '' || env.CRON_SECRET == '' }}
+        run: echo "APP_URL / CRON_SECRET secrets not set - skipping."

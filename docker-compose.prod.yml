@@ -1,0 +1,65 @@
+# Single-host production stack:  docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+# Put a TLS-terminating reverse proxy (Caddy, nginx, Traefik, or your cloud load balancer) in front of `web`.
+name: testmaster
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: testmaster
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: testmaster
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U testmaster"], interval: 5s, retries: 20 }
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redisdata:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 20 }
+
+  extractor:
+    build: ./services/extractor        # add `args: { WITH_OCR: "true" }` for scanned-PDF support (~1 GB)
+    restart: unless-stopped
+    environment:
+      EXTRACTOR_SHARED_SECRET: ${EXTRACTOR_SHARED_SECRET:?set EXTRACTOR_SHARED_SECRET}
+
+  migrate:
+    build: { context: ./apps/web, target: worker }
+    restart: "no"
+    command: ["npx", "prisma", "migrate", "deploy"]
+    environment:
+      DATABASE_URL: postgresql://testmaster:${POSTGRES_PASSWORD}@postgres:5432/testmaster
+    depends_on: { postgres: { condition: service_healthy } }
+
+  web:
+    build: { context: ./apps/web, target: web }
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      DATABASE_URL: postgresql://testmaster:${POSTGRES_PASSWORD}@postgres:5432/testmaster
+      REDIS_URL: redis://redis:6379
+      EXTRACTOR_URL: http://extractor:8000
+      AUTH_TRUST_HOST: "true"
+    ports: ["3000:3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  worker:
+    build: { context: ./apps/web, target: worker }
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      DATABASE_URL: postgresql://testmaster:${POSTGRES_PASSWORD}@postgres:5432/testmaster
+      REDIS_URL: redis://redis:6379
+      EXTRACTOR_URL: http://extractor:8000
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      extractor: { condition: service_started }
+
+volumes:
+  pgdata:
+  redisdata:

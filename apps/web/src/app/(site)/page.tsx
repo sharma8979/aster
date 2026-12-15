@@ -1,4 +1,4 @@
-﻿import Link from "next/link";
+import Link from "next/link";
 import { ArrowRight, BarChart3, Check, Save, Search, ShieldCheck, Timer } from "lucide-react";
 import { SiteHeader } from "@/components/layout/site-header";
 import { Counter } from "@/components/marketing/counter";
@@ -11,6 +11,9 @@ import { testimonials } from "@/content/testimonials";
 import { getPlatformStats, listCategories, listSeries } from "@/server/services/catalogue";
 
 const icons = { Timer, BarChart3, ShieldCheck, Save };
+
+// Catalogue data changes at runtime and the build environment has no database, so never prerender this page.
+export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const [categories, featured, free, premium, stats] = await Promise.all([

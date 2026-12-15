@@ -67,6 +67,8 @@ let cached: Storage | undefined;
 export function getStorage(): Storage {
   if (cached) return cached;
   const configured = process.env.S3_BUCKET && process.env.S3_ACCESS_KEY_ID && process.env.S3_SECRET_ACCESS_KEY;
-  if (!configured && process.env.NODE_ENV === "production") throw new Error("Object storage (S3_*) must be configured in production");
+  if (!configured && process.env.NODE_ENV === "production" && process.env.ALLOW_LOCAL_STORAGE !== "true") {
+    throw new Error("Object storage (S3_*) must be configured in production (or set ALLOW_LOCAL_STORAGE=true for a single host with a persistent disk)");
+  }
   return (cached = configured ? s3() : local());
 }

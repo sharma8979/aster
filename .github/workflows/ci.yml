@@ -1,0 +1,106 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web - lint, types, unit, build, HTTP smoke suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults: { run: { working-directory: apps/web } }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: testmaster, POSTGRES_PASSWORD: testmaster, POSTGRES_DB: testmaster }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U testmaster" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://testmaster:testmaster@localhost:5432/testmaster
+      REDIS_URL: redis://localhost:6379
+      AUTH_SECRET: ci-only-secret-0123456789-0123456789-abcdef
+      AUTH_TRUST_HOST: "true"
+      SEED_SUPER_ADMIN_EMAIL: superadmin@ci.local
+      SEED_SUPER_ADMIN_PASSWORD: Ci-Passw0rd-1234!
+      EXTRACTOR_URL: http://localhost:8000
+      EXTRACTOR_SHARED_SECRET: ci-extractor-secret
+      CRON_SECRET: ci-cron-secret
+      STORAGE_DIR: .storage
+      ALLOW_LOCAL_STORAGE: "true"   # the CI server runs in production mode without an S3 bucket
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Start extractor
+        working-directory: services/extractor
+        run: |
+          pip install -r requirements.txt
+          EXTRACTOR_SHARED_SECRET=$EXTRACTOR_SHARED_SECRET nohup python -m uvicorn app.main:app --port 8000 > ../../extractor.log 2>&1 &
+      - name: Start web server and worker
+        run: |
+          nohup npm run start > ../../web.log 2>&1 &
+          nohup npm run worker > ../../worker.log 2>&1 &
+          for _ in $(seq 1 60); do curl -fs http://localhost:3000/api/health && break; sleep 2; done
+          curl -fs http://localhost:8000/health
+      - name: HTTP smoke suites
+        run: |
+          node scripts/smoke-engine.mjs
+          node scripts/smoke-docs.mjs
+          node scripts/smoke-analytics.mjs
+          node scripts/smoke-security.mjs
+      - name: Payments smoke (local Razorpay stand-in)
+        run: |
+          pkill -f next-server || pkill -f "next start" || true
+          RAZORPAY_KEY_ID=rzp_test_ci RAZORPAY_KEY_SECRET=ci_key_secret_123 RAZORPAY_WEBHOOK_SECRET=ci_wh_secret_123 RAZORPAY_API_BASE=http://localhost:4010 nohup npm run start > ../../web-pay.log 2>&1 &
+          for _ in $(seq 1 60); do curl -fs http://localhost:3000/api/health && break; sleep 2; done
+          RAZORPAY_KEY_ID=rzp_test_ci RAZORPAY_KEY_SECRET=ci_key_secret_123 RAZORPAY_WEBHOOK_SECRET=ci_wh_secret_123 RAZORPAY_API_BASE=http://localhost:4010 node scripts/smoke-pay.mjs
+      - name: Upload server logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: logs, path: "*.log", if-no-files-found: ignore }
+
+  extractor:
+    name: Extractor - pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: services/extractor } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: services/extractor/requirements.txt }
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q tests
+
+  images:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [web, extractor]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: { context: apps/web, target: web, push: false, cache-from: type=gha, cache-to: "type=gha,mode=max" }
+      - uses: docker/build-push-action@v6
+        with: { context: services/extractor, push: false, cache-from: type=gha, cache-to: "type=gha,mode=max" }
