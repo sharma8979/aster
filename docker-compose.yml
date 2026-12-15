@@ -1,4 +1,4 @@
-﻿services:
+services:
   postgres:
     image: postgres:16-alpine
     environment:
@@ -15,6 +15,11 @@
     image: redis:7-alpine
     ports: ["6379:6379"]
     volumes: ["redisdata:/data"]
+  extractor:
+    build: ./services/extractor
+    environment:
+      EXTRACTOR_SHARED_SECRET: ${EXTRACTOR_SHARED_SECRET:-}  # empty = extractor refuses every request
+    ports: ["8000:8000"]
 volumes:
   pgdata:
   redisdata:

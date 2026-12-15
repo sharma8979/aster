@@ -1,4 +1,4 @@
-﻿# TestMaster â€” Architecture, Data Model & Roadmap
+# TestMaster â€” Architecture, Data Model & Roadmap
 
 ## 1. System architecture
 
@@ -76,8 +76,8 @@ TestMaster/
 | 1 | Setup, Prisma schema, Auth.js + RBAC, design tokens, UI primitives, docker-compose, seed | **Done** (see notes) |
 | 2 | Landing page sections, catalogue pages, student/admin shells with sidebar | **Done** |
 | 3 | REST APIs: catalogue, question bank, tests, users; Redis rate limiting; audit logging ([docs/API.md](API.md)) | **Done** (UI for these modules comes with the admin screens) |
-| 4 | Test engine: start/autosave/submit/sweeper/evaluation/results | |
-| 5 | Upload â†’ R2 â†’ BullMQ â†’ FastAPI extraction â†’ review UI â†’ approve | |
+| 4 | Test engine: start/autosave/submit/sweeper/evaluation/results, exam UI, solutions | **Done** |
+| 5 | Upload → S3/R2 (or local disk in dev) → BullMQ → FastAPI extractor → admin review → import ([docs/EXTRACTION.md](EXTRACTION.md)) | **Done** |
 | 6 | Razorpay orders, verify, webhooks, entitlements, receipts, refunds | |
 | 7 | Analytics dashboards (Recharts) + recommendations | |
 | 8 | Unit/integration/e2e tests, security pass | |

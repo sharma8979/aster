@@ -1,4 +1,4 @@
-﻿import { AppShell, type NavItem } from "@/components/layout/app-shell";
+import { AppShell, type NavItem } from "@/components/layout/app-shell";
 import { requireRole } from "@/lib/auth/guards";
 import { logoutAction } from "@/server/auth-actions";
 
@@ -7,7 +7,7 @@ const items: NavItem[] = [
   { href: "/admin/exams", label: "Examinations", icon: "Library" },
   { href: "/admin/series", label: "Test series", icon: "Layers" },
   { href: "/admin/questions", label: "Question bank", icon: "ClipboardList" },
-  { href: "/admin/documents", label: "Documents", icon: "BookOpen", soon: true },
+  { href: "/admin/documents", label: "Documents", icon: "BookOpen" },
   { href: "/admin/users", label: "Users", icon: "Users" },
   { href: "/admin/payments", label: "Payments", icon: "Receipt", soon: true },
   { href: "/admin/audit", label: "Audit log", icon: "ScrollText" },

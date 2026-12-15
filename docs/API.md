@@ -1,4 +1,4 @@
-﻿# Admin REST API (Phase 3)
+# Admin REST API (Phase 3)
 
 All routes live under `/api/admin`, require a signed-in session (cookie), and return JSON.
 `ADMIN` = admin or super admin. Writes are rate-limited (120/min/user, Redis-backed; 429 + `Retry-After`), reads 600/min.
@@ -18,7 +18,7 @@ Every mutation writes an `AuditLog` row in the same transaction.
 | Test structure | `PUT /tests/:id/structure` | atomically replaces sections + ordered questions; only **approved** questions; recomputes `totalMarks`; blocked while published or once attempted |
 | Publish | `POST /tests/:id/publish`, `DELETE /tests/:id/publish` | publish validates readiness (409 with `details[]`); unpublishing a series' last live test drafts the series |
 | Users | `GET /users` (`?role&status&q`), `PATCH /users/:id`, `POST /users` | admins may only suspend/activate students; role changes, other staff and `POST` (create admin) are super-admin only; nobody can change their own role/status |
-
+| Documents | `GET/POST /documents`, `GET/DELETE /documents/:id`, `POST /documents/:id/retry`, `POST /documents/:id/import` | `POST` is multipart (`file`); type is sniffed from bytes (PDF/DOCX/XLSX/CSV, ≤25 MB); returns `{id, jobId, duplicateOf}` and the job is processed by the worker. `GET :id` returns status, logs and extracted candidates. `import` takes reviewed `items` and/or `rejectKeys`, is all-or-nothing, skips exact duplicates and serialises concurrent imports. See [EXTRACTION.md](EXTRACTION.md) |
 Public registration is `POST /api/auth/register` (always creates a STUDENT).
 
 Regression suite: `powershell -File apps/web/scripts/smoke-api.ps1` (dev server + seeded DB; cleans up after itself).
