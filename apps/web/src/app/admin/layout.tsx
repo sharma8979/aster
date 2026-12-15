@@ -9,7 +9,7 @@ const items: NavItem[] = [
   { href: "/admin/questions", label: "Question bank", icon: "ClipboardList" },
   { href: "/admin/documents", label: "Documents", icon: "BookOpen" },
   { href: "/admin/users", label: "Users", icon: "Users" },
-  { href: "/admin/payments", label: "Payments", icon: "Receipt", soon: true },
+  { href: "/admin/payments", label: "Payments", icon: "Receipt" },
   { href: "/admin/audit", label: "Audit log", icon: "ScrollText" },
   { href: "/", label: "View site", icon: "Globe" },
 ];

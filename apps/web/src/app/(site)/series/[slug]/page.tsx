@@ -6,6 +6,8 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { BuyButton } from "@/components/marketing/buy-button";
+import { paymentsConfigured } from "@/lib/razorpay";
 import { formatPrice } from "@/lib/utils";
 import { getSeriesDetail } from "@/server/services/catalogue";
 
@@ -93,7 +95,7 @@ export default async function SeriesPage({ params }: PageProps<"/series/[slug]">
               ) : (
                 <>
                   {firstOpen && <Button asChild variant="secondary" className="mt-5 w-full"><Link href={`/tests/${firstOpen.id}/instructions`}>Try the free preview</Link></Button>}
-                  <Button className="mt-3 w-full" disabled title="Secure Razorpay checkout arrives in Phase 6">Buy now (coming soon)</Button>
+                  {paymentsConfigured() ? <BuyButton seriesId={s.id} label={`Buy now · ${formatPrice(s.pricePaise)}`} prefill={{ name: session.user.name, email: session.user.email }} /> : <Button className="mt-3 w-full" disabled title="The store owner has not enabled payments yet">Payments not available yet</Button>}
                 </>
               )
             ) : (

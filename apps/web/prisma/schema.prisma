@@ -510,6 +510,7 @@ model Payment {
   updatedAt         DateTime      @updatedAt
 
   purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  refunds  Refund[]
 
   @@index([purchaseId])
   @@index([status, createdAt])
@@ -517,6 +518,23 @@ model Payment {
 }
 
 /// Idempotency ledger: one row per Razorpay webhook event id.
+/// One Razorpay refund (id = Razorpay refund id, so webhook + admin-initiated recordings are idempotent).
+model Refund {
+  id          String   @id
+  paymentId   String
+  amountPaise Int
+  status      String // created | processed | failed (Razorpay values)
+  reason      String?
+  initiatedBy String? // admin user id when started from the dashboard
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@map("refunds")
+}
+
 model WebhookEvent {
   id          String    @id // Razorpay x-razorpay-event-id
   event       String

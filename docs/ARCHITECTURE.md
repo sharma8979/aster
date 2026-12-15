@@ -78,7 +78,7 @@ TestMaster/
 | 3 | REST APIs: catalogue, question bank, tests, users; Redis rate limiting; audit logging ([docs/API.md](API.md)) | **Done** (UI for these modules comes with the admin screens) |
 | 4 | Test engine: start/autosave/submit/sweeper/evaluation/results, exam UI, solutions | **Done** |
 | 5 | Upload → S3/R2 (or local disk in dev) → BullMQ → FastAPI extractor → admin review → import ([docs/EXTRACTION.md](EXTRACTION.md)) | **Done** |
-| 6 | Razorpay orders, verify, webhooks, entitlements, receipts, refunds | |
+| 6 | Razorpay orders, verify, webhooks, entitlements, receipts, refunds ([docs/PAYMENTS.md](PAYMENTS.md)) | **Done** |
 | 7 | Analytics dashboards (Recharts) + recommendations | |
 | 8 | Unit/integration/e2e tests, security pass | |
 | 9 | Dockerfiles, GitHub Actions, deployment, monitoring | |

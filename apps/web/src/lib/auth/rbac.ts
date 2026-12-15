@@ -1,4 +1,4 @@
-﻿export type AppRole = "STUDENT" | "ADMIN" | "SUPER_ADMIN";
+export type AppRole = "STUDENT" | "ADMIN" | "SUPER_ADMIN";
 
 const RANK: Record<AppRole, number> = { STUDENT: 0, ADMIN: 1, SUPER_ADMIN: 2 };
 
@@ -20,7 +20,7 @@ export function homeFor(role?: AppRole | null): string {
 /** Path-prefix access rules used by proxy.ts (optimistic) – real checks live in the data layer. */
 export function requiredRoleForPath(pathname: string): AppRole | null {
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return "ADMIN";
-  if (["/dashboard", "/attempt", "/tests"].some((p) => pathname === p || pathname.startsWith(p + "/"))) return "STUDENT";
+  if (["/dashboard", "/attempt", "/tests", "/receipts"].some((p) => pathname === p || pathname.startsWith(p + "/"))) return "STUDENT";
   return null;
 }
 
