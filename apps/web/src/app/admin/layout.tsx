@@ -4,12 +4,13 @@ import { logoutAction } from "@/server/auth-actions";
 
 const items: NavItem[] = [
   { href: "/admin", label: "Overview", icon: "LayoutDashboard" },
-  { href: "/admin/exams", label: "Examinations", icon: "Library", soon: true },
-  { href: "/admin/series", label: "Test series", icon: "Layers", soon: true },
-  { href: "/admin/questions", label: "Question bank", icon: "ClipboardList", soon: true },
+  { href: "/admin/exams", label: "Examinations", icon: "Library" },
+  { href: "/admin/series", label: "Test series", icon: "Layers" },
+  { href: "/admin/questions", label: "Question bank", icon: "ClipboardList" },
   { href: "/admin/documents", label: "Documents", icon: "BookOpen", soon: true },
-  { href: "/admin/users", label: "Users", icon: "Users", soon: true },
+  { href: "/admin/users", label: "Users", icon: "Users" },
   { href: "/admin/payments", label: "Payments", icon: "Receipt", soon: true },
+  { href: "/admin/audit", label: "Audit log", icon: "ScrollText" },
   { href: "/", label: "View site", icon: "Globe" },
 ];
 
@@ -21,3 +22,4 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     </AppShell>
   );
 }
+

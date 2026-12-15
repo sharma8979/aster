@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, BookOpen, GraduationCap, Layers, LayoutDashboard, LogOut, Receipt, Settings, ShoppingBag, Users, Library, ClipboardList, Globe } from "lucide-react";
+import { BarChart3, BookOpen, GraduationCap, Layers, LayoutDashboard, LogOut, Receipt, Settings, ShoppingBag, Users, Library, ClipboardList, Globe, ScrollText } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const ICONS = { LayoutDashboard, BookOpen, ShoppingBag, BarChart3, Settings, Users, Layers, Receipt, Library, ClipboardList, Globe };
+const ICONS = { LayoutDashboard, BookOpen, ShoppingBag, BarChart3, Settings, Users, Layers, Receipt, Library, ClipboardList, Globe, ScrollText };
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; soon?: boolean };
 
@@ -57,3 +57,4 @@ export function AppShell({
     </div>
   );
 }
+

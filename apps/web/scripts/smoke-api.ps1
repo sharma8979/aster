@@ -27,6 +27,10 @@ $envFile = Join-Path $PSScriptRoot "..\.env"
 $adminPw = ((Get-Content $envFile | Select-String '^SEED_SUPER_ADMIN_PASSWORD').Line -split '=', 2)[1].Trim('"')
 $sa = Login "superadmin@testmaster.local" $adminPw
 
+# Dev-only: the suite registers/logs in test users repeatedly; clear those limiter counters so reruns don't hit 429.
+foreach ($pattern in "rl:register:*", "rl:login:smoke-*") {
+  docker exec testmaster-redis-1 redis-cli --scan --pattern $pattern | ForEach-Object { if ($_) { docker exec testmaster-redis-1 redis-cli DEL $_ | Out-Null } }
+}
 "== Auth & RBAC"
 Check "anonymous -> 401" ((Api GET "/api/admin/categories" $null $null).Code -eq 401)
 $null = Api POST "/api/auth/register" @{ name = "Smoke Student"; email = "smoke-student@example.com"; password = "Passw0rdX" } $null
@@ -101,6 +105,21 @@ Check "admin cannot create staff" ((Api POST "/api/admin/users" @{ email = "x-sm
 Check "admin cannot change another admin/role" ((Api PATCH "/api/admin/users/$($na.Data.id)" @{ role = "STUDENT" } $ad).Code -eq 403)
 Check "admin cannot promote a student" ((Api PATCH "/api/admin/users/$stuId" @{ role = "ADMIN" } $ad).Code -eq 403)
 
+"== Admin pages render with live data"
+function Missing($p, $pats) { ($pats | ? { $p.Html -notmatch $_ }) -join " | " }
+function Page($path, $session) { try { $r = Invoke-WebRequest "$base$path" -WebSession $session -UseBasicParsing -MaximumRedirection 0 -ErrorAction Stop; [pscustomobject]@{ Code = [int]$r.StatusCode; Html = $r.Content } } catch { [pscustomobject]@{ Code = [int]$_.Exception.Response.StatusCode; Html = "" } } }
+$p = Page "/admin/exams" $sa;                 $m = Missing $p @("Smoke Category","New category","New examination"); Check "/admin/exams lists category + dialogs [code=$($p.Code) missing: $m]" ($p.Code -eq 200 -and $p.Html -match "Smoke Category" -and $p.Html -match "New category" -and $p.Html -match "New examination")
+$p = Page "/admin/series?q=Smoke" $sa;        Check "/admin/series lists series with price" ($p.Code -eq 200 -and $p.Html -match "Smoke Series" -and $p.Html -match "499")
+$p = Page "/admin/series/$seriesId" $sa;      $m = Missing $p @("Smoke Test 1","New test"); Check "/admin/series/:id shows tests [code=$($p.Code) missing: $m]" ($p.Code -eq 200 -and $p.Html -match "Smoke Test 1" -and $p.Html -match "New test")
+$p = Page "/admin/tests/$testId" $sa;         Check "/admin/tests/:id builder renders structure" ($p.Code -eq 200 -and $p.Html -match "Add from question bank" -and $p.Html -match "Smoke question two" -and $p.Html -match "Section B")
+$p = Page "/admin/questions?q=Smoke" $sa;     $m = Missing $p @("Smoke question two","New question"); Check "/admin/questions lists + filters [code=$($p.Code) missing: $m]" ($p.Code -eq 200 -and $p.Html -match "Smoke question two" -and $p.Html -match "New question")
+$p = Page "/admin/users?q=smoke" $sa;         Check "/admin/users lists users + staff button for super admin" ($p.Code -eq 200 -and $p.Html -match "smoke-student@example.com" -and $p.Html -match "Add staff")
+$p = Page "/admin/users?q=smoke" $ad;         Check "/admin/users hides staff creation from plain admin" ($p.Code -eq 200 -and $p.Html -notmatch "Add staff")
+$p = Page "/admin/audit" $sa;                 Check "/admin/audit shows actions" ($p.Code -eq 200 -and $p.Html -match "test.structure")
+Check "unknown test id -> 404" ((Page "/admin/tests/does-not-exist" $sa).Code -eq 404)
+Check "unknown series id -> 404" ((Page "/admin/series/does-not-exist" $sa).Code -eq 404)
+$stud = Login "smoke-student@example.com" "Passw0rdX"
+Check "anonymous blocked from admin pages" ((Page "/admin/questions" $null).Code -eq 307)
 "== Archive / delete semantics & audit"
 Check "category with exams is archived" ((Api DELETE "/api/admin/categories/$catId" $null $sa).Data.archived -eq $true)
 $audit = docker exec testmaster-postgres-1 psql -U testmaster -d testmaster -t -A -c "SELECT count(*) FROM audit_logs WHERE action LIKE 'category.%' OR action LIKE 'question.%' OR action LIKE 'test.%' OR action LIKE 'series.%' OR action LIKE 'user.%';"
@@ -122,5 +141,8 @@ DELETE FROM users WHERE email LIKE 'smoke-%';
 "@ | docker exec -i testmaster-postgres-1 psql -U testmaster -d testmaster -q -v ON_ERROR_STOP=1
 "`nPassed: $script:pass  Failed: $script:fail"
 exit $script:fail
+
+
+
 
 
