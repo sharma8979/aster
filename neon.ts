@@ -3,6 +3,10 @@ import { defineConfig } from "@neon/config/v1";
 export default defineConfig({
   // Declare your Neon services here
   auth: false,
+  // Uploaded question papers (PDF/CSV/XLSX/DOCX/TXT). Private: the app reads them with its own credentials.
+  buckets: {
+    documents: {},
+  },
   // Branch policy: per-branch tuning
   branch: (branch) => {
     if (branch.isDefault) {
