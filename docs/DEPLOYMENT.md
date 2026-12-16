@@ -1,5 +1,7 @@
 # Deployment
 
+Want a throw-away test copy first? See [STAGING.md](STAGING.md) (Vercel + Neon + Upstash + R2, free tiers).
+
 Four processes make up the platform:
 
 | Process | Image / start | Needs |
@@ -81,4 +83,4 @@ See `.env.production.example`. Summary:
 5. TLS in front; `AUTH_URL` is https.
 6. Uptime monitor on `/api/health`; Postgres backups tested by a restore.
 7. Manual browser pass of: register → take a free test (timer, autosave, submit) → result → buy → receipt → admin upload → review → import.
-8. Add e-mail verification / password reset before opening public sign-ups (see SECURITY.md).
+8. Configure SMTP (`SMTP_*`, `MAIL_FROM`) so e-mail verification codes, sign-in codes and password resets are delivered.
