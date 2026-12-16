@@ -16,3 +16,4 @@ coverage/
 *.log
 .vercel
 apps/.write-test
+.neon
