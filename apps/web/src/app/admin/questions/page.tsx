@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { FileUp } from "lucide-react";
 import { ActionButton } from "@/components/admin/action-button";
 import { PageHeader } from "@/components/admin/page-header";
 import { Pagination } from "@/components/admin/pagination";
@@ -25,7 +27,7 @@ export default async function QuestionsAdminPage({ searchParams }: PageProps<"/a
 
   return (
     <main className="mx-auto max-w-6xl p-6 lg:p-10">
-      <PageHeader title="Question bank" description="Every question used in tests lives here. Extracted questions will arrive as “pending review”." actions={<QuestionDialog />} />
+      <PageHeader title="Question bank" description="Questions read from your uploaded papers. They are added by uploading a file (inside a test, or under Documents), not typed in here; you can edit, approve or remove them." actions={<Button asChild><Link href="/admin/documents"><FileUp />Upload a file</Link></Button>} />
       <form className="mb-4 flex flex-wrap gap-2">
         <Input name="q" defaultValue={f.q} placeholder="Search question text" className="max-w-xs" />
         <Input name="subject" defaultValue={f.subject} placeholder="Subject" className="w-40" />
@@ -56,7 +58,7 @@ export default async function QuestionsAdminPage({ searchParams }: PageProps<"/a
               </tr>
             );
           })}
-          {list.items.length === 0 && <tr><Td colSpan={6} className="py-8 text-center text-muted">No questions match.</Td></tr>}
+          {list.items.length === 0 && <tr><Td colSpan={6} className="py-8 text-center text-muted">No questions yet. <Link className="text-brand underline" href="/admin/documents">Upload a file</Link> or open a test and use “Import questions from a file”.</Td></tr>}
         </tbody>
       </Table>
       <Pagination page={list.page} totalPages={list.totalPages} total={list.total} basePath="/admin/questions" params={{ q: f.q, subject: f.subject, status: f.status }} />

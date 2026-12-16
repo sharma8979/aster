@@ -15,7 +15,9 @@ describe("upload type detection", () => {
   it("accepts text csv and rejects binary csv or unknown types", () => {
     expect(detectKind(bytes("question,a,b\n1,2,3"), "q.csv")).toBe("CSV");
     expect(detectKind(new Uint8Array([77, 90, 0, 1]), "q.csv")).toBe(null);
-    expect(detectKind(bytes("hello"), "notes.txt")).toBe(null);
+    expect(detectKind(bytes("1. Q?\n(A) x"), "notes.txt")).toBe("TXT");
+    expect(detectKind(bytes("1. Q?\n(A) x"), "notes.md")).toBe("TXT");
+    expect(detectKind(new Uint8Array([97, 0, 98, 0]), "notes.txt")).toBe(null);
     expect(detectKind(bytes("MZ"), "run.exe")).toBe(null);
   });
 });

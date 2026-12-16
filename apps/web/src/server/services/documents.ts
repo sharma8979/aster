@@ -19,7 +19,7 @@ export async function uploadDocument(actor: Actor, file: File) {
   if (file.size > MAX_UPLOAD_BYTES) throw new AppError(413, `File is too large (max ${MAX_UPLOAD_BYTES / 1024 / 1024} MB)`, "too_large");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const kind = detectKind(bytes, file.name);
-  if (!kind) throw new AppError(415, "Unsupported file. Upload a PDF, DOCX, XLSX or CSV (the extension must match the content).", "unsupported_type");
+  if (!kind) throw new AppError(415, "Unsupported file. Upload a PDF, Word (DOCX), Excel (XLSX), CSV or text (TXT) file (the extension must match the content).", "unsupported_type");
 
   const checksum = createHash("sha256").update(bytes).digest("hex");
   const duplicate = await prisma.document.findFirst({ where: { checksum }, select: { id: true, fileName: true }, orderBy: { createdAt: "asc" } });
@@ -138,10 +138,11 @@ export async function importQuestions(actor: Actor, documentId: string, body: Im
 
     const created: Record<string, string> = {};
     const skipped: { key: number; duplicateOf: string }[] = [];
+    const order: string[] = []; // every question this import stands for, in the order submitted (new ones and exact duplicates already in the bank)
     for (const [i, it] of body.items.entries()) {
       const hash = hashes[i];
       const dup = taken.get(hash);
-      if (dup) { skipped.push({ key: it.key, duplicateOf: dup }); continue; }
+      if (dup) { skipped.push({ key: it.key, duplicateOf: dup }); order.push(dup); continue; }
       const src = stored.questions.find((q) => q.key === it.key)!;
       const q = await tx.question.create({
         data: {
@@ -155,12 +156,18 @@ export async function importQuestions(actor: Actor, documentId: string, body: Im
       });
       taken.set(hash, q.id); // also catches duplicates inside this batch
       created[it.key] = q.id;
+      order.push(q.id);
     }
 
     const next: StoredResult = { ...stored, imported: { ...stored.imported, ...created }, rejected: [...stored.rejected, ...body.rejectKeys, ...skipped.map((s) => s.key)] };
     const s = summarise(next);
     await tx.documentProcessingJob.update({ where: { id: job.id }, data: { resultJson: next as unknown as Prisma.InputJsonValue, status: s.pending === 0 ? "COMPLETED" : "EXTRACTED" } });
     await audit(actor.id, "document.import", "Document", documentId, { imported: Object.keys(created).length, rejected: body.rejectKeys.length, skippedDuplicates: skipped.length, status: body.status }, tx);
-    return { imported: Object.keys(created).length, rejected: body.rejectKeys.length, skippedDuplicates: skipped, remaining: s.pending, completed: s.pending === 0 };
+    // Approved questions this import stands for: lets the test builder drop them straight into a test.
+    const ids = [...new Set(order)];
+    const rows = ids.length ? await tx.question.findMany({ where: { id: { in: ids }, status: "APPROVED" }, select: { id: true, statement: true, subject: true, topic: true, marks: true, negativeMarks: true, options: { orderBy: { sortOrder: "asc" }, select: { label: true, text: true, isCorrect: true } } } }) : [];
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const placed = ids.flatMap((id) => { const r = byId.get(id); return r ? [{ ...r, marks: Number(r.marks), negativeMarks: Number(r.negativeMarks) }] : []; });
+    return { imported: Object.keys(created).length, rejected: body.rejectKeys.length, skippedDuplicates: skipped, remaining: s.pending, completed: s.pending === 0, placed };
   });
 }

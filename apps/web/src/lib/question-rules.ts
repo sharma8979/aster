@@ -7,7 +7,7 @@ type ShapeInput = { type: "SINGLE_MCQ" | "MULTI_MCQ" | "TRUE_FALSE"; options: Pi
 export function questionShapeErrors({ type, options }: ShapeInput): string[] {
   const errors: string[] = [];
   const correct = options.filter((o) => o.isCorrect).length;
-  const texts = options.map((o) => o.text.trim().toLowerCase());
+  const texts = options.map((o) => o.text.replace(/\s+/g, " ").trim());
   if (new Set(texts).size !== texts.length) errors.push("Options must be distinct");
   if (type === "TRUE_FALSE" && options.length !== 2) errors.push("True/False questions need exactly 2 options");
   if (type === "SINGLE_MCQ" && correct !== 1) errors.push("Single-answer questions need exactly one correct option");

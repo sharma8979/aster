@@ -244,3 +244,13 @@ def parse_pdf(data: bytes) -> tuple[list[dict], list[str], int]:
 def parse_docx(data: bytes) -> tuple[list[dict], list[str], int]:
     questions, warnings = parse_text(read_docx(data))
     return questions, warnings, 1
+
+
+def parse_plain_text(data: bytes) -> tuple[list[dict], list[str], int]:
+    """Plain .txt / .md question papers: same numbered-question layout as PDFs and Word files."""
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("latin-1")
+    questions, warnings = parse_text([(1, normalise(text))])
+    return questions, warnings, 1

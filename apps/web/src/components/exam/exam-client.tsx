@@ -284,23 +284,37 @@ export function ExamClient({ payload }: { payload: ExamPayload }) {
     return out;
   }, [questions, sections]);
   const activeGroup = groups.find((g) => g.id === current.sectionId) ?? groups[0];
+
+  // Keep the current question's number visible inside the side palette (scrolls only the palette, never the page).
+  const asideRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const box = asideRef.current?.querySelector<HTMLElement>("[data-palette-grid]");
+    const btn = box?.querySelector<HTMLElement>("[data-current]");
+    if (!box || !btn) return;
+    const b = btn.getBoundingClientRect(), c = box.getBoundingClientRect();
+    if (b.top < c.top) box.scrollTop -= c.top - b.top + 8;
+    else if (b.bottom > c.bottom) box.scrollTop += b.bottom - c.bottom + 8;
+  }, [index]);
   const sel = answers[current.id].selected;
   const marked = answers[current.id].marked;
 
-  const palette = (
-    <div>
-      <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-5">
-        {activeGroup.items.map((i) => {
-          const st = statusOf(questions[i].id);
-          return (
-            <button key={questions[i].id} onClick={() => go(i)} aria-label={`Question ${i + 1}: ${STATUS_LABEL[st]}`} aria-current={i === index ? "true" : undefined}
-              className={cn("grid h-9 place-items-center rounded-md text-sm font-medium transition-transform hover:scale-105", STATUS_STYLE[st], i === index && "outline-2 outline-offset-2 outline-brand")}>
-              {i + 1}
-            </button>
-          );
-        })}
+  // Only the grid of question numbers scrolls; the legend stays in view below it.
+  const palette = (gridClass: string) => (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div data-palette-grid className={cn("min-h-0 overflow-y-auto overscroll-contain p-1", gridClass)}>
+        <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-5">
+          {activeGroup.items.map((i) => {
+            const st = statusOf(questions[i].id);
+            return (
+              <button key={questions[i].id} onClick={() => go(i)} aria-label={`Question ${i + 1}: ${STATUS_LABEL[st]}`} aria-current={i === index ? "true" : undefined} data-current={i === index || undefined}
+                className={cn("grid h-9 place-items-center rounded-md text-sm font-medium transition-transform hover:scale-105", STATUS_STYLE[st], i === index && "outline-2 outline-offset-2 outline-brand")}>
+                {i + 1}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <dl className="mt-4 grid grid-cols-2 gap-x-2 gap-y-1.5 text-xs">
+      <dl className="mt-3 grid shrink-0 grid-cols-2 gap-x-2 gap-y-1.5 border-t border-border pt-3 text-xs">
         {(Object.keys(STATUS_LABEL) as ResponseStatus[]).map((st) => (
           <div key={st} className="flex items-center gap-1.5"><span className={cn("grid size-5 place-items-center rounded text-[10px] font-semibold", STATUS_STYLE[st])}>{counts[st]}</span><dt className="text-muted">{STATUS_LABEL[st]}</dt></div>
         ))}
@@ -309,8 +323,8 @@ export function ExamClient({ payload }: { payload: ExamPayload }) {
   );
 
   return (
-    <div className="flex min-h-screen flex-col select-none">
-      <header className="sticky top-0 z-20 border-b border-border bg-surface">
+    <div className="flex h-dvh flex-col overflow-hidden select-none">
+      <header className="z-20 shrink-0 border-b border-border bg-surface">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5">
           <h1 className="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">{payload.testTitle}</h1>
           <SaveBadge state={save} />
@@ -330,13 +344,13 @@ export function ExamClient({ payload }: { payload: ExamPayload }) {
         )}
       </header>
 
-      <div className="mx-auto grid w-full max-w-7xl flex-1 gap-4 p-4 lg:grid-cols-[1fr_300px]">
-        <main className="flex min-w-0 flex-col rounded-[var(--radius-card)] border border-border bg-surface shadow-[var(--shadow-card)]">
-          <div className="flex items-center justify-between border-b border-border px-5 py-3">
+      <div className="mx-auto grid min-h-0 w-full max-w-7xl flex-1 gap-4 p-4 lg:grid-cols-[1fr_300px]">
+        <main className="flex min-h-0 min-w-0 flex-col rounded-[var(--radius-card)] border border-border bg-surface shadow-[var(--shadow-card)]">
+          <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3">
             <p className="font-semibold">Question {current.number} <span className="font-normal text-muted">of {questions.length}</span></p>
             <p className="text-xs"><span className="rounded bg-success/10 px-2 py-0.5 font-medium text-success">+{current.marks}</span>{" "}<span className="rounded bg-danger/10 px-2 py-0.5 font-medium text-danger">−{current.negativeMarks}</span></p>
           </div>
-          <div className="flex-1 px-5 py-5" key={current.id}>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5" key={current.id}>
             <p className="whitespace-pre-wrap text-base leading-relaxed"><MathText text={current.statement} /></p>
             {current.imageUrl && <QuestionImage src={current.imageUrl} alt="Question diagram" className="mt-4 max-h-72 rounded-lg border border-border" />}
             {current.type === "MULTI_MCQ" && <p className="mt-3 text-xs font-medium text-brand">Select all correct options</p>}
@@ -354,7 +368,7 @@ export function ExamClient({ payload }: { payload: ExamPayload }) {
               })}
             </fieldset>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3">
             <div className="flex flex-wrap gap-2">
               <Button variant={marked ? "default" : "secondary"} size="sm" onClick={() => setMarked(!marked)} aria-pressed={marked}><Flag />{marked ? "Marked for review" : "Mark for review"}</Button>
               <Button variant="secondary" size="sm" onClick={clear} disabled={sel.length === 0}><Eraser />Clear response</Button>
@@ -368,15 +382,15 @@ export function ExamClient({ payload }: { payload: ExamPayload }) {
           </div>
         </main>
 
-        <aside className="hidden lg:block">
-          <div className="sticky top-24 rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
-            <p className="mb-3 text-sm font-semibold">{activeGroup.name}</p>
-            {palette}
+        <aside ref={asideRef} className="hidden min-h-0 lg:flex">
+          <div className="flex min-h-0 w-full flex-col rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+            <p className="mb-3 shrink-0 text-sm font-semibold">{activeGroup.name} <span className="font-normal text-muted">· {activeGroup.items.length} questions</span></p>
+            {palette("flex-1")}
           </div>
         </aside>
       </div>
 
-      <Modal open={paletteOpen} onClose={() => setPaletteOpen(false)} title={`Question palette — ${activeGroup.name}`}>{palette}</Modal>
+      <Modal open={paletteOpen} onClose={() => setPaletteOpen(false)} title={`Question palette — ${activeGroup.name}`}>{palette("max-h-[55dvh]")}</Modal>
 
       <Modal open={confirming} onClose={() => setConfirming(false)} title="Submit your test?">
         <p className="text-sm text-muted">You cannot change your answers after submitting.</p>

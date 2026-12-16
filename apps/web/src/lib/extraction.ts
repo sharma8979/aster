@@ -3,13 +3,14 @@ import { z } from "zod";
 /** Pure helpers + schemas shared by the upload API, the worker and the review UI. */
 
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-export type DocKind = "PDF" | "CSV" | "XLSX" | "DOCX";
+export type DocKind = "PDF" | "CSV" | "XLSX" | "DOCX" | "TXT";
 
 export const MIME: Record<DocKind, string> = {
   PDF: "application/pdf",
   CSV: "text/csv",
   XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   DOCX: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  TXT: "text/plain",
 };
 
 /** Decide the type from the file's bytes, never from the client-sent MIME type. */
@@ -18,11 +19,11 @@ export function detectKind(bytes: Uint8Array, fileName: string): DocKind | null 
   const head = String.fromCharCode(...bytes.subarray(0, 5));
   if (head === "%PDF-") return ext === "pdf" ? "PDF" : null;
   if (head.startsWith("PK\x03\x04")) return ext === "xlsx" ? "XLSX" : ext === "docx" ? "DOCX" : null;
-  if (ext === "csv") {
-    // reject binary content masquerading as CSV
+  if (ext === "csv" || ext === "txt" || ext === "md" || ext === "text") {
+    // reject binary content masquerading as text
     const sample = bytes.subarray(0, 4096);
     for (const b of sample) if (b === 0) return null;
-    return "CSV";
+    return ext === "csv" ? "CSV" : "TXT";
   }
   return null;
 }

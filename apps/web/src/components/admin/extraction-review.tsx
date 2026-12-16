@@ -14,6 +14,7 @@ import { needsAttention, type Candidate } from "@/lib/extraction";
 import { cn } from "@/lib/utils";
 
 type Q = Candidate & { key: number };
+export type PlacedQuestion = { id: string; statement: string; subject: string | null; topic: string | null; marks: number; negativeMarks: number; options: { label: string; text: string; isCorrect: boolean }[] };
 type Draft = {
   type: Candidate["type"]; statement: string; options: { text: string; isCorrect: boolean }[];
   explanation: string; subject: string; topic: string; difficulty: Candidate["difficulty"]; marks: string; negativeMarks: string;
@@ -27,7 +28,7 @@ const toDraft = (q: Q): Draft => ({
 /** Mirrors the server rules so problems show immediately; the server re-validates everything. */
 function localProblems(d: Draft): string[] {
   const out: string[] = [];
-  const texts = d.options.map((o) => o.text.trim().toLowerCase());
+  const texts = d.options.map((o) => o.text.replace(/\s+/g, " ").trim());
   const correct = d.options.filter((o) => o.isCorrect).length;
   if (d.statement.trim().length < 3) out.push("Question text is too short");
   if (d.options.length < 2) out.push("Needs at least two options");
@@ -41,13 +42,17 @@ function localProblems(d: Draft): string[] {
   return out;
 }
 
-export function ExtractionReview({ documentId, questions }: { documentId: string; questions: Q[] }) {
+/**
+ * Review extracted questions. `forTest` is the in-builder mode: imported questions are approved at once and handed
+ * back through `onImported` so the test builder can add them to the test.
+ */
+export function ExtractionReview({ documentId, questions, forTest, onImported }: { documentId: string; questions: Q[]; forTest?: boolean; onImported?: (placed: PlacedQuestion[], remaining: number) => void | Promise<void> }) {
   const router = useRouter();
   const [drafts, setDrafts] = useState<Record<number, Draft>>(() => Object.fromEntries(questions.map((q) => [q.key, toDraft(q)])));
   // Clean extractions are pre-selected; anything flagged must be consciously ticked after a look.
   const [selected, setSelected] = useState<Set<number>>(() => new Set(questions.filter((q) => !needsAttention(q)).map((q) => q.key)));
   const [onlyFlagged, setOnlyFlagged] = useState(false);
-  const [status, setStatus] = useState<"APPROVED" | "PENDING_REVIEW">("PENDING_REVIEW");
+  const [status, setStatus] = useState<"APPROVED" | "PENDING_REVIEW">(forTest ? "APPROVED" : "PENDING_REVIEW");
   const [busy, setBusy] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<string, string[]>>({});
 
@@ -73,10 +78,16 @@ export function ExtractionReview({ documentId, questions }: { documentId: string
           return { key: k, type: d.type, statement: d.statement.trim(), options: d.options.map((o) => ({ text: o.text.trim(), isCorrect: o.isCorrect })), explanation: d.explanation.trim() || null, subject: d.subject.trim() || null, topic: d.topic.trim() || null, difficulty: d.difficulty, marks: Number(d.marks), negativeMarks: Number(d.negativeMarks) };
         }),
       };
-      const r = await api<{ imported: number; skippedDuplicates: unknown[] }>("POST", `/api/admin/documents/${documentId}/import`, body);
+      const r = await api<{ imported: number; skippedDuplicates: unknown[]; placed: PlacedQuestion[]; remaining: number }>("POST", `/api/admin/documents/${documentId}/import`, body);
+      if (forTest && mode === "import") {
+        toast.success(`Added ${r.placed.length} question${r.placed.length === 1 ? "" : "s"} to the test${r.skippedDuplicates.length ? ` (${r.skippedDuplicates.length} already in the bank were reused)` : ""}`);
+        setSelected(new Set());
+        await onImported?.(r.placed, r.remaining);
+        return;
+      }
       toast.success(mode === "reject" ? `Rejected ${keys.length}` : `Imported ${r.imported}${r.skippedDuplicates.length ? ` · ${r.skippedDuplicates.length} duplicate(s) skipped` : ""}`);
       setSelected(new Set());
-      router.refresh();
+      if (forTest) await onImported?.([], r.remaining); else router.refresh();
     } catch (e) {
       if (e instanceof ApiError && e.details && typeof e.details === "object" && !Array.isArray(e.details)) setServerErrors(e.details as Record<string, string[]>);
       toast.error(describeError(e));
@@ -96,11 +107,13 @@ export function ExtractionReview({ documentId, questions }: { documentId: string
           <Checkbox checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} />Only flagged ({flagged})
         </label>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-9 w-48" aria-label="Status for imported questions">
-            <option value="PENDING_REVIEW">Import as pending review</option>
-            <option value="APPROVED">Import as approved</option>
-          </Select>
-          <Button size="sm" onClick={() => submit("import")} disabled={busy || selected.size === 0}>{busy ? "Working…" : `Import ${selected.size}`}</Button>
+          {!forTest && (
+            <Select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-9 w-48" aria-label="Status for imported questions">
+              <option value="PENDING_REVIEW">Import as pending review</option>
+              <option value="APPROVED">Import as approved</option>
+            </Select>
+          )}
+          <Button size="sm" onClick={() => submit("import")} disabled={busy || selected.size === 0}>{busy ? "Working…" : forTest ? `Add ${selected.size} to test` : `Import ${selected.size}`}</Button>
           <Button size="sm" variant="danger" onClick={() => submit("reject")} disabled={busy || selected.size === 0}>Reject</Button>
         </div>
       </div>

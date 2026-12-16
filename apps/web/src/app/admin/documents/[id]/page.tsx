@@ -30,6 +30,7 @@ export default async function DocumentReviewPage({ params }: PageProps<"/admin/d
         title={doc.fileName}
         description={`${doc.type} · uploaded by ${doc.uploadedBy}${job?.strategy ? ` · strategy ${job.strategy}` : ""}${job?.totalPages ? ` · ${job.totalPages} page(s)` : ""}`}
         actions={<>
+          {job?.summary && job.summary.imported > 0 && <ActionButton label="Re-read file and fix imported questions" method="POST" url={`/api/admin/documents/${doc.id}/repair`} confirm="Read this file again with the latest extractor and clean up the questions already imported from it (answers or explanations stuck in options, junk text). Questions stay in their tests; answers already used in attempts are not changed." success="Imported questions refreshed from the file" />}
           {job?.status === "FAILED" && <ActionButton label="Retry" method="POST" url={`/api/admin/documents/${doc.id}/retry`} variant="default" success="Re-queued" />}
           <ActionButton label="Delete file" method="DELETE" url={`/api/admin/documents/${doc.id}`} variant="danger" confirm="Delete this document and its extraction? Questions already imported are kept." success="Document deleted" />
         </>}

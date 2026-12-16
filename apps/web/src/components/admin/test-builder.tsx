@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox, Field, Select, Textarea } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { ImportFromFile } from "@/components/admin/import-from-file";
+import type { PlacedQuestion } from "@/components/admin/extraction-review";
 import { api, describeError } from "@/lib/api/client";
 import { optionLabel } from "@/lib/question-rules";
 
@@ -135,6 +137,26 @@ export function TestBuilder({ test }: { test: BuilderTest }) {
     toast.success(`Added ${fresh.length} question${fresh.length > 1 ? "s" : ""}`);
   };
 
+  // ── questions that came from an uploaded file: add them to the test and save straight away
+  const addPlaced = async (placed: PlacedQuestion[]) => {
+    const fresh = placed.filter((p) => !inTest.has(p.id)).map((p): BuilderItem => ({
+      questionId: p.id, sectionIndex: Math.min(targetSection, sections.length - 1), marks: s.defaultMarks, negativeMarks: s.defaultNegative,
+      statement: p.statement, subject: p.subject, topic: p.topic, options: p.options,
+    }));
+    if (!fresh.length) return;
+    const next = [...items, ...fresh];
+    setItems(next);
+    if (settingsProblem || next.some((i) => !(i.marks > 0) || i.negativeMarks < 0 || i.negativeMarks > i.marks)) return void toast.info("Added. Fix the marks, then press Save questions.");
+    try {
+      await api("PUT", `/api/admin/tests/${test.id}/structure`, {
+        sections: sections.map((x) => ({ name: x.name.trim() || "Section", durationMinutes: x.durationMinutes ?? null })),
+        questions: next.map((i) => ({ questionId: i.questionId, sectionIndex: i.sectionIndex, marks: i.marks, negativeMarks: i.negativeMarks })),
+      });
+      setSaved(snapshot(sections, next));
+      router.refresh();
+    } catch (e) { toast.error(`Added, but saving failed: ${describeError(e)}`); }
+  };
+
   // ── auto-fill: pick random approved questions that match the filters
   const [autoCount, setAutoCount] = useState(10);
   const [autoBusy, setAutoBusy] = useState(false);
@@ -234,7 +256,7 @@ export function TestBuilder({ test }: { test: BuilderTest }) {
                 </div>
               </li>
             ))}
-            {items.length === 0 && <li className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted">No questions yet. Search the bank, use “Auto-fill”, or create new questions.</li>}
+            {items.length === 0 && <li className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted">No questions yet. Import them from a file (PDF, Word, Excel, CSV or text) with “Import questions from a file”.</li>}
           </ol>
           {!locked && (
             <div className="mt-4 flex items-center justify-between gap-3">
@@ -246,11 +268,12 @@ export function TestBuilder({ test }: { test: BuilderTest }) {
 
         <Card className="p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div><h2 className="font-semibold">Add from question bank</h2><p className="text-xs text-muted">Only approved questions appear here · {hitInfo.total} match</p></div>
-            <div className="flex gap-1.5">
-              <Button asChild variant="secondary" size="sm"><a href="/admin/questions" target="_blank" rel="noreferrer"><Plus />New question</a></Button>
-              <Button variant="ghost" size="sm" disabled={locked || searching} onClick={() => setRefreshTick((n) => n + 1)}>Refresh</Button>
-            </div>
+            <div><h2 className="font-semibold">Add questions</h2><p className="text-xs text-muted">Upload a paper and its questions are read and added for you.</p></div>
+            <ImportFromFile disabled={locked} onPlaced={addPlaced} />
+          </div>
+          <div className="mt-4 flex items-center justify-between border-t border-border pt-3">
+            <p className="text-xs text-muted">Or reuse questions from earlier uploads · {hitInfo.total} available</p>
+            <Button variant="ghost" size="sm" disabled={locked || searching} onClick={() => setRefreshTick((n) => n + 1)}>Refresh</Button>
           </div>
           <div className="relative mt-3">
             <Search className="pointer-events-none absolute left-3 top-3 size-4 text-muted" />
@@ -279,7 +302,7 @@ export function TestBuilder({ test }: { test: BuilderTest }) {
               </li>
             ))}
             {!searching && hits.length === 0 && (
-              <li className="py-6 text-center text-sm text-muted">No approved questions match. <a href="/admin/questions" target="_blank" rel="noreferrer" className="text-brand underline">Create or approve questions</a>, then press Refresh.</li>
+              <li className="py-6 text-center text-sm text-muted">Nothing from earlier uploads matches. Use “Import questions from a file” above.</li>
             )}
           </ul>
           {hits.length > 0 && (

@@ -11,7 +11,7 @@ import time
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 
-from .documents import parse_docx, parse_pdf
+from .documents import parse_docx, parse_pdf, parse_plain_text
 from .tabular import parse_table
 
 logging.basicConfig(level=logging.INFO)
@@ -31,9 +31,13 @@ def sniff(data: bytes, name: str) -> str:
         return "pdf"
     if data.startswith(b"PK\x03\x04"):  # zip container: xlsx or docx
         return "docx" if ext == "docx" else "xlsx"
-    if ext in ("csv", "txt"):
+    if ext == "csv":
         return "csv"
-    raise HTTPException(415, "Unsupported file type. Use PDF, DOCX, XLSX or CSV.")
+    if ext in ("txt", "md", "text"):
+        if b"\x00" in data[:4096]:
+            raise HTTPException(415, "This does not look like a text file.")
+        return "txt"
+    raise HTTPException(415, "Unsupported file type. Use PDF, DOCX, XLSX, CSV or TXT.")
 
 
 @app.get("/health")
@@ -63,6 +67,8 @@ def extract(
             questions, warnings, pages = parse_pdf(data)
         elif kind == "docx":
             questions, warnings, pages = parse_docx(data)
+        elif kind == "txt":
+            questions, warnings, pages = parse_plain_text(data)
         else:
             questions, warnings, pages = parse_table(data, "csv" if kind == "csv" else "xlsx")
     except ValueError as e:
@@ -75,7 +81,7 @@ def extract(
     if len(questions) > MAX_QUESTIONS:
         warnings.append(f"Only the first {MAX_QUESTIONS} questions were kept.")
         questions = questions[:MAX_QUESTIONS]
-    strategy_used = {"pdf": "pdf-text", "docx": "docx-text", "csv": "csv-template", "xlsx": "xlsx-template"}[kind]
+    strategy_used = {"pdf": "pdf-text", "docx": "docx-text", "txt": "txt-text", "csv": "csv-template", "xlsx": "xlsx-template"}[kind]
     if kind == "pdf" and any("OCR" in " ".join(q["issues"]) for q in questions):
         strategy_used = "pdf-ocr"
     return {

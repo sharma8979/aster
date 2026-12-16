@@ -75,6 +75,7 @@ jobs:
           node scripts/smoke-auth.mjs
           node scripts/smoke-2fa.mjs
           node scripts/smoke-otp.mjs
+          node scripts/smoke-import.mjs
           node scripts/smoke-crawl.mjs
       - name: Payments smoke (local Razorpay stand-in)
         run: |

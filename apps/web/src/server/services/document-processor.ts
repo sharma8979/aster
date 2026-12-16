@@ -30,6 +30,12 @@ async function callExtractor(fileName: string, mimeType: string, bytes: Uint8Arr
   throw new Error(`Extractor error: ${detail}`);
 }
 
+/** Read a stored document again with the current extractor (used to repair questions imported by an older version). */
+export async function extractStoredDocument(doc: { storageKey: string; fileName: string; mimeType: string }) {
+  const bytes = await getStorage().get(doc.storageKey);
+  return callExtractor(doc.fileName, doc.mimeType, bytes, "auto");
+}
+
 /**
  * Run one extraction. Safe to call repeatedly for the same job (BullMQ retries): it only
  * ever moves QUEUED/PROCESSING/FAILED -> PROCESSING -> EXTRACTED|FAILED, and never touches imported jobs.

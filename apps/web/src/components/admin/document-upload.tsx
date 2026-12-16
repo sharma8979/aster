@@ -7,7 +7,7 @@ import { Loader2, UploadCloud } from "lucide-react";
 import { MAX_UPLOAD_BYTES } from "@/lib/extraction";
 import { cn } from "@/lib/utils";
 
-const ACCEPT = ".pdf,.csv,.xlsx,.docx";
+export const ACCEPT = ".pdf,.csv,.xlsx,.docx,.txt,.md";
 
 export function DocumentUpload() {
   const router = useRouter();
@@ -44,7 +44,7 @@ export function DocumentUpload() {
     >
       {busy ? <Loader2 className="size-8 animate-spin text-brand" /> : <UploadCloud className="size-8 text-brand" />}
       <p className="font-medium">{busy ? "Uploading…" : "Drop question papers here"}</p>
-      <p className="text-sm text-muted">PDF, DOCX, XLSX or CSV · up to {MAX_UPLOAD_BYTES / 1024 / 1024} MB each</p>
+      <p className="text-sm text-muted">PDF, Word, Excel, CSV or text · up to {MAX_UPLOAD_BYTES / 1024 / 1024} MB each</p>
       <button type="button" disabled={busy} onClick={() => input.current?.click()} className="mt-1 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
         Choose files
       </button>

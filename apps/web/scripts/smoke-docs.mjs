@@ -103,7 +103,8 @@ async function main() {
   section("Upload validation");
   check("EXE renamed .csv with NUL bytes -> 415", (await admin.upload("evil.csv", new Uint8Array([0x4d, 0x5a, 0, 0, 1, 2]))).code === 415);
   check("PDF bytes with .csv extension -> 415", (await admin.upload("x.csv", "%PDF-1.4 hi")).code === 415);
-  check(".txt -> 415", (await admin.upload("x.txt", "hello")).code === 415);
+  check("binary .txt -> 415", (await admin.upload("x.txt", Buffer.from([1, 0, 2, 0]))).code === 415);
+  check(".exe -> 415", (await admin.upload("x.exe", "MZ")).code === 415);
   check("empty file -> 400", (await admin.upload("x.csv", "")).code === 400);
   check("no file field -> 400", (await admin.req("POST", "/api/admin/documents", new FormData(), true)).code === 400);
   check("JSON body instead of multipart -> 400", (await admin.req("POST", "/api/admin/documents", { a: 1 })).code === 400);

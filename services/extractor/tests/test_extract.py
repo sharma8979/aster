@@ -250,3 +250,131 @@ def test_large_pdf_is_read_quickly():
     assert len(body["questions"]) == 300 and body["totalPages"] >= 15
     assert body["elapsedMs"] < 15000
     assert all(q["options"][2]["isCorrect"] for q in body["questions"])
+
+
+def test_plain_text_file_is_extracted():
+    text = "1. Capital of France?\n(A) Berlin\n(B) Paris\n(C) Rome\n(D) Madrid\n\n2. 2 + 2 = ?\n(A) 3\n(B) 4\n(C) 5\n(D) 6\n\nAnswers: 1-B, 2-B\n"
+    r = client.post("/extract", headers=H, files={"file": ("paper.txt", text.encode(), "text/plain")})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["strategy"] == "txt-text"
+    assert len(body["questions"]) == 2
+    assert [o["isCorrect"] for o in body["questions"][0]["options"]] == [False, True, False, False]
+
+
+def test_markdown_and_latin1_text_work_and_binary_text_is_refused():
+    md = "1. Largest planet?\nA) Mars\nB) Jupiter\nC) Venus\nD) Earth\nAnswer: B\n"
+    assert client.post("/extract", headers=H, files={"file": ("p.md", md.encode("latin-1"), "text/markdown")}).json()["questions"][0]["options"][1]["isCorrect"] is True
+    bad = client.post("/extract", headers=H, files={"file": ("x.txt", b"ab\x00cd" * 10, "text/plain")})
+    assert bad.status_code == 415
+
+
+import pytest  # noqa: E402
+
+_OPTS = "(A) Berlin\n(B) Paris{b}\n(C) Rome\n(D) Madrid{d}\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "1. Capital of France?\n(A) Berlin\n(B) Paris\n(C) Rome\n(D) Madrid\nAnswer: B\n",
+        "1. Capital of France?\n(A) Berlin\n(B) Paris\n(C) Rome\n(D) Madrid\nAns. (b)\n",
+        "1. Capital of France?\n(A) Berlin\n(B) Paris\n(C) Rome\n(D) Madrid  Ans: B\n",
+        "1. Capital of France?\n(A) Berlin\n(B) Paris\n(C) Rome\n(D) Madrid\nCorrect Answer: (B) Paris\n",
+        "1. Capital of France?\n(A) Berlin\n(B) Paris\n(C) Rome\n(D) Madrid\nCorrect Answer: Paris\n",
+        "1. Capital of France?\n(A) Berlin\n(B) Paris\n(C) Rome\n(D) Madrid\nAnswer Key: B\n",
+        "1. Capital of France?\nA. Berlin\nB. Paris\nC. Rome\nD. Madrid\nCorrect Answer: B. Paris\n",
+        "1. Capital of France?\n(A) Berlin\n(B) Paris\n(C) Rome\n(D) Madrid\nSol. Ans: (b) Paris is the capital\n",
+        "1. Capital of France?\n(A) Berlin\n(B) Paris ✓\n(C) Rome\n(D) Madrid\n",
+        "1. Capital of France?\n(A) Berlin\n(B) ✔ Paris\n(C) Rome\n(D) Madrid\n",
+        "1. Capital of France?\n(A) Berlin\n(B) *Paris\n(C) Rome\n(D) Madrid\n",
+        "1. Capital of France?\n(A) Berlin\n(B) Paris *\n(C) Rome\n(D) Madrid\n",
+        "1. Capital of France?\n(A) Berlin\n(B) Paris (correct)\n(C) Rome\n(D) Madrid\n",
+        "1. Capital of France?\n(A) Berlin\n(B) Paris [Correct]\n(C) Rome\n(D) Madrid\n",
+        "1. Capital of France?\n(A) Berlin\n(B) Paris <--\n(C) Rome\n(D) Madrid\n",
+    ],
+)
+def test_answer_never_stays_inside_the_options(text):
+    qs, _ = parse_text([(1, text)])
+    q = qs[0]
+    assert [o["text"] for o in q["options"]] == ["Berlin", "Paris", "Rome", "Madrid"]
+    assert [o["label"] for o in q["options"] if o["isCorrect"]] == ["B"]
+    assert q["issues"] == []
+
+
+def test_explanation_after_answer_line_is_kept_separately():
+    qs, _ = parse_text([(1, "1. Capital of France?\n(A) Berlin\n(B) Paris\n(C) Rome\n(D) Madrid\nSol. Ans: (b) Paris is the capital\n")])
+    assert qs[0]["explanation"] == "Paris is the capital"
+
+
+def test_marks_are_ignored_when_they_do_not_single_an_option_out():
+    qs, _ = parse_text([(1, "1. Pick one?\n(A) one*\n(B) two*\n(C) three*\n(D) four*\nAnswer: C\n")])
+    assert [o["isCorrect"] for o in qs[0]["options"]] == [False, False, True, False]
+    assert qs[0]["options"][0]["text"] == "one*"
+
+
+def test_a_sentence_starting_with_answer_is_not_taken_for_a_key():
+    qs, _ = parse_text([(1, "1. Read the passage.\nAnswer: A cat sat on the mat. Which animal is it?\n(A) Dog\n(B) Cat\n(C) Cow\n(D) Hen\nAnswer: B\n")])
+    assert "A cat sat" in qs[0]["statement"]
+    assert [o["label"] for o in qs[0]["options"] if o["isCorrect"]] == ["B"]
+
+
+def test_a_marked_option_that_disagrees_with_the_stated_answer_is_flagged():
+    qs, _ = parse_text([(1, "1. Capital of France?\n(A) Berlin\n(B) Paris ✓\n(C) Rome\n(D) Madrid\nAnswer: C\n")])
+    q = qs[0]
+    assert [o["label"] for o in q["options"] if o["isCorrect"]] == ["C"]
+    assert any("differs" in i for i in q["issues"])
+    assert q["options"][1]["text"] == "Paris"
+
+
+def test_pdf_with_ticks_and_answer_lines_end_to_end():
+    pdf = make_pdf(["1. Capital of France?", "(A) Berlin", "(B) Paris  \u2713", "(C) Rome", "(D) Madrid", "", "2. 2 + 2 = ?", "(A) 3", "(B) 4", "(C) 5", "(D) 6", "Correct Answer: (B) 4"])
+    body = client.post("/extract", headers=H, files={"file": ("p.pdf", pdf, "application/pdf")}).json()
+    texts = [[o["text"] for o in q["options"]] for q in body["questions"]]
+    assert all("\u2713" not in t and "Answer" not in t for opts in texts for t in opts)
+    assert [[o["isCorrect"] for o in q["options"]] for q in body["questions"]][1] == [False, True, False, False]
+
+
+def test_why_correct_layout_keeps_options_clean():
+    text = (
+        "PART A: DIGITAL ELECTRONICS\nNumber Systems & Codes (Q1-10)\n"
+        "Q1. The binary equivalent of 156 is:\nA)  10011100\nB)  10011010\nC)  10101100\nD)  11001100\n"
+        "Correct Answer: A\nWhy A is correct: 156 = 128 + 16 + 8 + 4.\nSetting those bits gives 1001 1100.\n"
+        "Why others are incorrect:\nB)  10011010 = 154.\nC)  10101100 = 172.\nD)  11001100 = 204.\n"
+        "Boolean Algebra, Logic Gates & K-Maps (Q11-24)\n"
+        "Q2. Which gate is universal?\nA)  NAND\nB)  XOR\nC)  AND\nD)  OR\n"
+        "Why A is correct: NAND alone can build any gate.\nWhy others are incorrect:\nB)  XOR cannot.\nC)  AND cannot.\nD)  OR cannot.\n"
+    )
+    qs, _ = parse_text([(1, text)])
+    assert len(qs) == 2
+    assert [o["text"] for o in qs[0]["options"]] == ["10011100", "10011010", "10101100", "11001100"]
+    assert [o["isCorrect"] for o in qs[0]["options"]] == [True, False, False, False]
+    assert qs[0]["explanation"].startswith("Why A is correct: 156")
+    assert "Boolean Algebra" not in qs[0]["explanation"]
+    # no "Correct Answer" line: the answer comes from "Why A is correct"
+    assert [o["text"] for o in qs[1]["options"]] == ["NAND", "XOR", "AND", "OR"]
+    assert [o["isCorrect"] for o in qs[1]["options"]] == [True, False, False, False]
+
+
+def test_answer_with_dash_explanation_that_wraps_onto_the_next_line():
+    text = "Q1. Which is system software?\nA) Web browser\nB) Media player\nC) MS Word\nD) Operating system\nAnswer: D - System software manages hardware and runs\napplications.\nQ2. The CPU is the:\nA) Storage\nB) Power unit\nC) Display\nD) Brain\nAnswer: D - It executes instructions.\n"
+    qs, _ = parse_text([(1, text)])
+    assert [o["text"] for o in qs[0]["options"]] == ["Web browser", "Media player", "MS Word", "Operating system"]
+    assert qs[0]["options"][3]["isCorrect"] is True
+    assert qs[0]["explanation"] == "System software manages hardware and runs applications."
+
+
+def test_contents_ranges_and_numbered_intro_lists_are_not_questions():
+    text = (
+        "Section\nQuestions\nNumber Systems\nQ1 - Q10\nLogic Gates\nQ11 - Q24\n"
+        "1. Exam pattern (as reported)\nItem Details\n2. Syllabus themes\nDigital forensics, hashing\n"
+        + "".join(f"Q{n}. Question number {n}?\nA) one\nB) two\nC) three\nD) four\nAnswer: B\n" for n in range(1, 7))
+    )
+    qs, _ = parse_text([(1, text)])
+    assert [q["number"] for q in qs] == ["1", "2", "3", "4", "5", "6"]
+    assert qs[0]["statement"] == "Question number 1?"
+
+
+def test_options_that_differ_only_in_case_are_not_duplicates():
+    qs, _ = parse_text([(1, "Q1. Paste below in vi?\nA) ddp\nB) yyp\nC) ddP\nD) xp\nAnswer: C\n")])
+    assert qs[0]["issues"] == []

@@ -55,6 +55,7 @@ enum DocumentType {
   CSV
   XLSX
   DOCX
+  TXT
 }
 
 enum JobStatus {

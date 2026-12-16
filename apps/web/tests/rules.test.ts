@@ -23,8 +23,11 @@ describe("questionShapeErrors", () => {
   it("true/false needs exactly two options", () => {
     expect(questionShapeErrors({ type: "TRUE_FALSE", options: opts(true, false, false) })).not.toEqual([]);
   });
-  it("rejects duplicate option text", () => {
-    expect(questionShapeErrors({ type: "SINGLE_MCQ", options: [{ text: "A", isCorrect: true }, { text: " a ", isCorrect: false }] })).toContain("Options must be distinct");
+  it("rejects duplicate option text (extra spaces ignored)", () => {
+    expect(questionShapeErrors({ type: "SINGLE_MCQ", options: [{ text: "A  b", isCorrect: true }, { text: " A b ", isCorrect: false }] })).toContain("Options must be distinct");
+  });
+  it("allows options that differ only in case (e.g. ls -l vs ls -L)", () => {
+    expect(questionShapeErrors({ type: "SINGLE_MCQ", options: [{ text: "ls -l", isCorrect: true }, { text: "ls -L", isCorrect: false }] })).not.toContain("Options must be distinct");
   });
 });
 

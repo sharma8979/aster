@@ -48,7 +48,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/admin/
                 </tr>
               );
             })}
-            {list.items.length === 0 && <tr><Td colSpan={6} className="py-8 text-center text-muted">No documents yet. Upload a PDF, DOCX, XLSX or CSV above.</Td></tr>}
+            {list.items.length === 0 && <tr><Td colSpan={6} className="py-8 text-center text-muted">No documents yet. Upload a PDF, Word, Excel, CSV or text file above.</Td></tr>}
           </tbody>
         </Table>
         <Pagination page={list.page} totalPages={list.totalPages} total={list.total} basePath="/admin/documents" params={{}} />

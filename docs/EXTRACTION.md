@@ -25,6 +25,11 @@ import re-validates every question server-side. The parser **never guesses an an
 | PDF (text) | PyMuPDF, pdfplumber fallback | Numbered questions `1.`/`Q1)`, options `(A)`/`A)`/`A.` inline or one per line, `Ans: B` / `Answer: A, C` inline or an "Answer Key" section; `Explanation:` captured. |
 | PDF (scanned) | PaddleOCR (optional) | Build the extractor with `--build-arg WITH_OCR=true` (≈1 GB). Without it, scanned pages are reported, not silently dropped. OCR'd questions get an extra issue and lower confidence. |
 | DOCX | python-docx | Same text layout rules as PDF. |
+| TXT / MD | built in | Plain-text papers, same layout rules as PDF. The answer key may be a block (`Answer Key` then `1. B`) or one line (`Answers: 1-B, 2-C`). UTF-8 or Latin-1. |
+
+**Answers never stay inside the options.** The correct answer is read and stored as the question's answer (used for marking) and removed from the option text. Recognised: an answer line (`Answer: B`, `Ans. (b)`, `Correct Answer: (B) Paris`, `Correct Answer: Paris`, `Answer Key: B`, and `Sol. Ans: (b) ...` where the rest becomes the explanation), an answer at the end of the last option line (`(D) Madrid  Ans: B`), an answer key at the end of the paper, and marks printed on the right option itself (a tick, `(correct)`, `[correct]`, `<--`, or a leading/trailing `*` that singles out some options). If a marked option disagrees with the stated answer, the stated answer wins and the question is flagged for review. Not detected: answers shown only by bold or colour.
+
+**Where questions come from.** Questions are not typed into the question bank. An admin opens a test and presses *Import questions from a file*: the file is uploaded, read, reviewed in the same window and the kept questions are approved and added to the test (and saved) in one step. The same upload is available under *Documents* for building the bank in bulk. Questions already in the bank (exact text + options) are reused instead of duplicated, and still get added to the test.
 
 Known limits: diagrams/images inside questions are not extracted; math written as `$...$` LaTeX is rendered with KaTeX in the exam and solutions (formulas embedded in a PDF arrive as whatever plain text the PDF holds); tables in PDFs are not
 reconstructed. These cases surface as low confidence/issues in the review screen.

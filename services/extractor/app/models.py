@@ -41,7 +41,7 @@ def build_question(
     if len(opts) < 2:
         issues.append("Fewer than two options were found")
         confidence -= 0.4
-    if len({o.lower() for o in opts}) != len(opts):
+    if len(set(opts)) != len(opts):  # case matters: "ddp" and "ddP", "-r" and "-R" are different answers
         issues.append("Duplicate option text")
         confidence -= 0.15
 
