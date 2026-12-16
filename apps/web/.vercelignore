@@ -1,0 +1,9 @@
+# Never upload local secrets, uploads or build output when deploying from this PC
+.env
+.env.*
+!.env.example
+.storage
+.next
+node_modules
+coverage
+*.log
